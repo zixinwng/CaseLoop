@@ -1,5 +1,11 @@
 schema: spec-driven
 
+operations:
+  apply:
+    guidance:
+      - 严格遵循 TDD（Red-Green-Refactor）：先编写失败测试（Red）并运行确认失败，再编写最小实现使其通过（Green），最后做必要重构（Refactor）并复跑测试与类型检查。
+      - 处理大任务、复杂状态机或高风险模块时，先加载 `tdd-red-green-refactor` 技能执行；遇到复杂 Bug 或测试异常失败时，先加载 `systematic-debugging` 技能定位根因。
+
 # Project context (optional)
 # Add only constraints that should guide OpenSpec artifacts and workflows.
 # Include constraints an agent cannot infer by reading the code.

@@ -1,7 +1,8 @@
 # CaseLoop — AGENTS.md
 
 ## 项目概览与技术栈
-- **定位**：搜索 Badcase 管理、自动巡检、归因分析与回归验证平台（pnpm Monorepo）。
+- **定位**：搜索 Badcase 治理、问题簇聚类去重、根因归因与闭环状态追踪平台（pnpm Monorepo）。
+  - **边界说明**：`patrol`（自动巡检）与 `regression`（规则回放/QJ 回归轮询）已**标注为计划移除**（详见 `openspec/changes/caseloop-governance-alignment/`），严禁继续扩展；离线评测归属 `QueryJudge`，规则沙箱与回放归属 `RulePilot`。
 - **技术栈**：TypeScript、Hono、Drizzle ORM（SQLite / Cloudflare D1）、Vue 3 + Pinia + Vue I18n、Vitest、Node.js `>=22`。
 - **目录结构**：
   - `packages/core`：共享领域模型、Drizzle Schema/Migrations、Action 目录（`packages/core/src/actions/`）与 Hono 路由
@@ -32,6 +33,7 @@
   2. 生成提案与增量规格（`/opsx:propose` / `openspec-propose`）
   3. 按任务清单实施（`/opsx:apply` / `openspec-apply-change`）
   4. 验收后合并规格并归档（`/opsx:archive` / `openspec-archive-change`）
+- **实施阶段 TDD 纪律（Red-Green-Refactor）**：执行 `apply` 阶段修改代码时，必须先编写失败测试（Red）并确认失败原因，再编写最小实现使测试通过（Green），最后做必要局部重构（Refactor）并复跑测试；遇到复杂 Bug 或高风险模块时，可按需触发独立 TDD / 调试技能。
 - **证据优先（Evidence over claims）**：任何改动完成前，必须附上真实跑通的测试、类型检查或构建日志输出作为完成证据。
 
 ## 4. Andrej Karpathy LLM 编码行为准则（Karpathy Guidelines）

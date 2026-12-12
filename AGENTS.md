@@ -14,7 +14,7 @@
   - 全量测试：`pnpm -r test`（或 `pnpm test`）
   - 客户端边界检查：`pnpm check:client-boundary`
   - 构建前端：`pnpm build:web`
-  - 单包类型检查：`pnpm --filter @caseloop/core typecheck`（`server` / `worker` / `cli` 同理）
+  - 单包类型检查：`pnpm --filter @caseloop/core typecheck`（`@caseloop/server` / `@caseloop/cli` / `worker` 同理）
 
 ---
 

@@ -18,6 +18,18 @@ export interface CommandOptions {
   format?: string;
   output?: string;
   limit?: string;
+  file?: string;
+  "dry-run"?: boolean;
+  "skip-invalid"?: boolean;
+  "root-cause"?: string;
+  "signal-bucket"?: string;
+  assignee?: string;
+  q?: string;
+  target?: string;
+  "max-score"?: string;
+  "round-id"?: string;
+  "project-id"?: string;
+  case?: string[];
 }
 
 export interface CliArgs {
@@ -49,6 +61,18 @@ const OPTIONS = {
   format: { type: "string" },
   output: { type: "string", short: "o" },
   limit: { type: "string" },
+  file: { type: "string" },
+  "dry-run": { type: "boolean" },
+  "skip-invalid": { type: "boolean" },
+  "root-cause": { type: "string" },
+  "signal-bucket": { type: "string" },
+  assignee: { type: "string" },
+  q: { type: "string" },
+  target: { type: "string" },
+  "max-score": { type: "string" },
+  "round-id": { type: "string" },
+  "project-id": { type: "string" },
+  case: { type: "string", multiple: true },
 } as const;
 
 export function parseCliArgs(argv: string[]): CliArgs {
@@ -82,6 +106,18 @@ export function parseCliArgs(argv: string[]): CliArgs {
         format: values.format,
         output: values.output,
         limit: values.limit,
+        file: values.file,
+        "dry-run": values["dry-run"],
+        "skip-invalid": values["skip-invalid"],
+        "root-cause": values["root-cause"],
+        "signal-bucket": values["signal-bucket"],
+        assignee: values.assignee,
+        q: values.q,
+        target: values.target,
+        "max-score": values["max-score"],
+        "round-id": values["round-id"],
+        "project-id": values["project-id"],
+        case: values.case,
       },
       json: values.json ?? false,
       help: values.help ?? false,

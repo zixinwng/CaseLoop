@@ -12,13 +12,29 @@ import {
   getCaseAction,
   listCasesAction,
   transitionCaseAction,
+  updateCaseAction,
 } from "./case";
+import {
+  getClusterAction,
+  listClustersAction,
+  mergeClustersAction,
+  reclusterAction,
+  splitClusterAction,
+  updateClusterAction,
+} from "./cluster";
+import { dashboardSummaryAction } from "./dashboard";
 import {
   caseExportAction,
   caseStatsByVariantAction,
   caseSummaryAction,
 } from "./case-reporting";
 import { importCasesAction, ingestCasesAction } from "./ingest";
+import {
+  createSisterLinkAction,
+  deleteSisterLinkAction,
+  listSisterLinksAction,
+  updateSisterLinkAction,
+} from "./sister-link";
 import {
   createConnectorAction,
   deleteConnectorAction,
@@ -66,10 +82,22 @@ registerAction(disableMemberAction);
 registerAction(createCaseAction);
 registerAction(listCasesAction);
 registerAction(getCaseAction);
+registerAction(updateCaseAction);
 registerAction(transitionCaseAction);
 registerAction(ingestCasesAction);
 registerAction(importCasesAction);
 registerAction(qjSyncAction);
+registerAction(listClustersAction);
+registerAction(getClusterAction);
+registerAction(updateClusterAction);
+registerAction(mergeClustersAction);
+registerAction(splitClusterAction);
+registerAction(reclusterAction);
+registerAction(dashboardSummaryAction);
+registerAction(listSisterLinksAction);
+registerAction(createSisterLinkAction);
+registerAction(updateSisterLinkAction);
+registerAction(deleteSisterLinkAction);
 registerAction(caseSummaryAction);
 registerAction(caseExportAction);
 registerAction(caseStatsByVariantAction);

@@ -265,13 +265,14 @@ async function writeCaseEvidence(
 }
 
 /**
- * Assign one Case to an active cluster. Embedding mode is tried first when a
- * provider exists; any failure or mismatch degrades to rule mode. Closed
- * clusters are never targets and no Case is moved if it already has one.
+ * Assign one Case to the best active cluster. Embedding mode is tried first
+ * when a provider exists; any failure or mismatch degrades to rule mode.
+ * Closed clusters are never targets. `force` ignores the Case's current
+ * cluster (used by `recluster`); the default keeps existing membership.
  */
-export async function assignClusterForCase(
+export async function assignCaseToBestCluster(
   deps: ClusterDeps,
-  input: AssignClusterInput,
+  input: AssignClusterInput & { force?: boolean },
 ): Promise<string | null> {
   const { db } = deps;
   const [caseRow] = await db
@@ -282,8 +283,11 @@ export async function assignClusterForCase(
     )
     .limit(1);
   if (caseRow === undefined) return null;
-  if (caseRow.clusterId !== null) return caseRow.clusterId;
+  if (caseRow.clusterId !== null && input.force !== true) {
+    return caseRow.clusterId;
+  }
 
+  const previousClusterId = caseRow.clusterId;
   const bucket = signalBucketFor(input.signalType);
   const candidates = await db
     .select()
@@ -400,6 +404,9 @@ export async function assignClusterForCase(
     .where(eq(cases.id, caseRow.id));
 
   await recomputeCluster(db, input.tenantId, clusterId);
+  if (previousClusterId !== null && previousClusterId !== clusterId) {
+    await recomputeCluster(db, input.tenantId, previousClusterId);
+  }
 
   if (degradation !== null) {
     await writeCaseEvidence(db, caseRow.id, {
@@ -410,4 +417,12 @@ export async function assignClusterForCase(
   }
 
   return clusterId;
+}
+
+/** Ingest path: keep an existing membership, otherwise assign the best match. */
+export function assignClusterForCase(
+  deps: ClusterDeps,
+  input: AssignClusterInput,
+): Promise<string | null> {
+  return assignCaseToBestCluster(deps, input);
 }

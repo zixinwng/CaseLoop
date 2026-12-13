@@ -30,9 +30,17 @@ const catalog = {
     action("case.summary", "Summarize cases."),
     action("case.export", "Export cases."),
     action("case.statsByVariant", "Case stats by variant."),
-    action("patrolRun.list", "List patrol runs."),
     action("member.update", "Rename a member."),
-    ...Array.from({ length: 46 }, (_, index) =>
+    action("cluster.list", "List problem clusters."),
+    action("cluster.get", "Get one problem cluster."),
+    action("cluster.merge", "Merge problem clusters."),
+    action("cluster.split", "Split a problem cluster."),
+    action("case.ingest", "Ingest Badcases."),
+    action("case.import", "Import Badcases."),
+    action("qj.sync", "Sync a QueryJudge round."),
+    action("dashboard.summary", "Governance dashboard."),
+    action("sisterLink.list", "List sister links."),
+    ...Array.from({ length: 38 }, (_, index) =>
       action(`test.action${index}`, `Test action ${index}.`),
     ),
   ],
@@ -102,7 +110,7 @@ describe("mcp server generation", () => {
     return mcpClient;
   }
 
-  it("registers cl_case_list from meta and maps worker error envelope", async () => {
+  it("registers the governance tool surface and maps the worker error envelope", async () => {
     const client = await connect();
 
     const tools = await client.listTools();
@@ -116,10 +124,29 @@ describe("mcp server generation", () => {
         "cl_case_summary",
         "cl_case_export",
         "cl_case_statsByVariant",
-        "cl_patrolRun_list",
         "cl_member_update",
+        "cl_cluster_list",
+        "cl_cluster_get",
+        "cl_cluster_merge",
+        "cl_cluster_split",
+        "cl_case_ingest",
+        "cl_case_import",
+        "cl_qj_sync",
+        "cl_dashboard_summary",
+        "cl_sisterLink_list",
       ]),
     );
+    // Patrol/regression tools disappear with the action registry.
+    expect(names.some((name) => name.startsWith("cl_patrol"))).toBe(false);
+    expect(names.some((name) => name.startsWith("cl_regression"))).toBe(false);
+    expect(
+      names.some((name) => name.startsWith("cl_qjsIntegration")),
+    ).toBe(false);
+
+    // Zod input schemas are usable for every generated tool.
+    for (const tool of tools.tools) {
+      expect(tool.inputSchema).toMatchObject({ type: "object" });
+    }
     expect(
       tools.tools.find((tool) => tool.name === "cl_case_list")?.description,
     ).toBe("List search bad cases in the current tenant.");

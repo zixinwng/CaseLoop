@@ -7,8 +7,8 @@
 - **目录结构**：
   - `packages/core`：共享领域模型、Drizzle Schema/Migrations、Action 目录（`packages/core/src/actions/`）与 Hono 路由
   - `packages/core/src/ingest`：L1 多源入池（`ingestBadcases`）、CSV/JSONL 导入与 `webhook_deliveries` 项级幂等
-  - `packages/core/src/cluster`：L2 规则/Embedding 归簇（`assignment.ts`、`rules.ts`、`embedding.ts`）、L3 簇级根因归因与阈值入队
-  - `packages/core/src/webhooks`：HMAC-SHA256 原始 body 验签、`x-searchlab-*` 兼容头与姐妹链接租户解析
+  - `packages/core/src/cluster`：L2 规则/Embedding 归簇（`assignment.ts`、`rules.ts`、`embedding.ts`）、L3 簇级根因归因与阈值入队，以及簇读模型（`read.ts`）与 merge/split/recluster 事务（`operations.ts`）
+  - `packages/core/src/webhooks`：HMAC-SHA256 原始 body 验签与统一 Header 读取（`signature.ts`、`verify.ts`）、`webhook_deliveries` 幂等账本与 7 天保留（`deliveries.ts`）、姐妹链接租户解析（`resolve.ts`）
   - `packages/core/src/qj`：只读 QueryJudge 低分拉取（`client.ts`）与 `qj.sync` 同步（`sync.ts`）
   - `packages/core/drizzle`：显式迁移链；Batch 1 起 `0008a_governance_cleanup` → 回填脚本 → `0008b_governance_constraints` 三阶段执行
   - `packages/core/scripts`：迁移工具（`backfill-query-hash.mjs`、`migrate-qj-integrations.mjs`、`export-legacy-governance.mjs`）与边界检查
@@ -22,6 +22,12 @@
   - `query_hash` 统一由 `packages/core/src/domain/query-hash.ts` 计算，禁止各端自行实现
   - 入池自动执行 L1 合并 → L2 归簇 → （达到阈值/新簇）`CASE_ATTRIBUTION` 簇级 L3；无 Embedding/LLM 时自动降级为规则模式或保持 `open`
   - `case.create` 支持 `signalType`、`affectedPv`、`symptomTags`、`reasons`、`experimentId`、`sourceRoundId`，`variantKey` 不再依赖 `variantId`
+- **簇治理与跨项目闭环**（Batch 3 起）：
+  - `GET /v1/clusters`（`status` CSV、`root_cause_category`、`signal_bucket`、`source`、`assignee_id`、`q`、`limit`、`cursor`，默认 `affected_pv DESC`）、`GET/PATCH /v1/clusters/:cluster_id`、`POST /v1/clusters/merge`、`POST /v1/clusters/:cluster_id/split|recluster`、`GET /v1/dashboard`
+  - `GET/PATCH /v1/cases/:id`：`PATCH` 接受 `assignee_id` / `severity` / `cluster_id` / `linked_ruleset_version` / `linked_experiment_id`（`null` 表示解除），`GET` 返回 `allowed_transitions[]`
+  - `POST /v1/webhooks/rulepilot`（`ruleset.published` → `fixing`；`ruleset.rolled_back` → `attributed`）与 `POST /v1/webhooks/trafficlab`（仅 `human_confirmed: true` 的 `rollout`/`rollback` 改状态，支持 `all_decisions` / `auto_close_verified`）；两者均验签、`delivery_id` 幂等且状态与交付行同事务
+  - `sisterLink.list/create/update/delete` 动作：AES-256-GCM 加密，读取仅返回 `has_token`；`CREDENTIAL_KEY` 缺失时 fail-closed `503 encryption_not_configured`
+  - 簇/仪表盘契约使用 `snake_case`，Case 动作沿用 `camelCase`，REST 路由负责映射；`cl` CLI 新增 `cluster list|get|merge|split`、`ingest`、`import`、`qj sync`
 - **常用构建与测试命令**：
   - 全量测试：`pnpm -r test`（或 `pnpm test`）
   - 客户端边界检查：`pnpm check:client-boundary`

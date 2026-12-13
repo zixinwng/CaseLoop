@@ -156,10 +156,33 @@ export function createClient(options: ClientOptions): CaseLoopClient {
       list: (input = {}) => request("case.list", input),
       get: (input) => request("case.get", input),
       create: (input) => request("case.create", input),
+      update: (input) => request("case.update", input),
       transition: (input) => request("case.transition", input),
       summary: () => request("case.summary", {}),
       statsByVariant: (input = {}) => request("case.statsByVariant", input),
       export: (input = {}) => request("case.export", input),
+    },
+    ingest: (input) => request("case.ingest", input),
+    importCases: (input) => request("case.import", input),
+    qj: {
+      sync: (input) => request("qj.sync", input),
+    },
+    cluster: {
+      list: (input = {}) => request("cluster.list", input),
+      get: (input) => request("cluster.get", input),
+      update: (input) => request("cluster.update", input),
+      merge: (input) => request("cluster.merge", input),
+      split: (input) => request("cluster.split", input),
+      recluster: (input) => request("cluster.recluster", input),
+    },
+    dashboard: {
+      summary: () => request("dashboard.summary", {}),
+    },
+    sisterLink: {
+      list: () => request("sisterLink.list", {}),
+      create: (input) => request("sisterLink.create", input),
+      update: (input) => request("sisterLink.update", input),
+      delete: (input) => request("sisterLink.delete", input),
     },
   };
 }

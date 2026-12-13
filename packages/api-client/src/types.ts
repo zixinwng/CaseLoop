@@ -84,6 +84,15 @@ export interface CaseListInput {
   cursor?: string;
 }
 
+export interface CaseUpdateInput {
+  id: string;
+  assigneeId?: string | null;
+  severity?: CaseSeverity;
+  clusterId?: string | null;
+  linkedRulesetVersion?: string | null;
+  linkedExperimentId?: string | null;
+}
+
 export interface CaseListOutput {
   rows: CaseDto[];
   nextCursor?: string;
@@ -268,6 +277,94 @@ export interface ClusterListOutput {
   next_cursor: string | null;
 }
 
+export interface ClusterEventDto {
+  action: string;
+  actor_id: string | null;
+  detail: unknown;
+  created_at: string;
+}
+
+export interface ClusterDetailDto extends ClusterDto {
+  events: ClusterEventDto[];
+  allowed_transitions: ClusterStatus[];
+}
+
+export interface ClusterUpdateInput {
+  cluster_id: string;
+  title?: string;
+  assignee_id?: string | null;
+  linked_ruleset_version?: string | null;
+  linked_experiment_id?: string | null;
+  root_cause_category?: ClusterRootCauseCategory | null;
+  root_cause_summary?: string | null;
+  confidence?: number | null;
+  status?: ClusterStatus;
+}
+
+export interface ClusterMergeInput {
+  cluster_ids: string[];
+  target_cluster_id?: string;
+}
+
+export interface ClusterMergeOutput {
+  target_cluster_id: string;
+  source_cluster_ids: string[];
+  moved_cases: number;
+  cluster: ClusterDetailDto;
+}
+
+export interface ClusterSplitInput {
+  cluster_id: string;
+  case_ids: string[];
+  target_cluster_id?: string;
+  title?: string;
+}
+
+export interface ClusterSplitOutput {
+  cluster_id: string;
+  created_cluster_id?: string;
+  moved_cases: number;
+}
+
+export interface ClusterReclusterOutput {
+  cluster_id: string;
+  moved_cases: number;
+  processed: number;
+  truncated: boolean;
+  moved_to_cluster_ids: string[];
+}
+
+export interface QjSyncInput {
+  round_id: string;
+  max_score?: number;
+  project_id?: string;
+}
+
+export interface QjSyncOutput {
+  round_id: string;
+  ingested: number;
+  deduplicated: number;
+  cluster_ids: string[];
+}
+
+export interface SisterLinkCreateInput {
+  type: SisterLinkDto["type"];
+  name: string;
+  endpoint?: string;
+  token?: string;
+  config?: Record<string, unknown>;
+  enabled?: boolean;
+}
+
+export interface SisterLinkUpdateInput {
+  id: string;
+  name?: string;
+  endpoint?: string | null;
+  token?: string | null;
+  config?: Record<string, unknown> | null;
+  enabled?: boolean;
+}
+
 export interface DashboardSummary {
   open_clusters: number;
   total_affected_pv: number;
@@ -320,11 +417,36 @@ export interface CaseLoopClient {
     list(input?: CaseListInput): Promise<CaseListOutput>;
     get(input: { id: string }): Promise<CaseDto>;
     create(input: CaseCreateInput): Promise<CaseDto>;
+    update(input: CaseUpdateInput): Promise<CaseDto>;
     transition(input: { id: string; to: CaseStatus }): Promise<CaseDto>;
     summary(): Promise<CaseSummary>;
     statsByVariant(
       input?: CaseStatsByVariantInput,
     ): Promise<CaseStatsByVariantOutput>;
     export(input?: CaseExportInput): Promise<CaseExportOutput>;
+  };
+  ingest(input: IngestInput): Promise<IngestOutput>;
+  importCases(input: ImportInput): Promise<ImportOutput>;
+  qj: {
+    sync(input: QjSyncInput): Promise<QjSyncOutput>;
+  };
+  cluster: {
+    list(input?: ClusterListInput): Promise<ClusterListOutput>;
+    get(input: { cluster_id: string }): Promise<ClusterDetailDto>;
+    update(input: ClusterUpdateInput): Promise<ClusterDetailDto>;
+    merge(input: ClusterMergeInput): Promise<ClusterMergeOutput>;
+    split(input: ClusterSplitInput): Promise<ClusterSplitOutput>;
+    recluster(input: {
+      cluster_id: string;
+    }): Promise<ClusterReclusterOutput>;
+  };
+  dashboard: {
+    summary(): Promise<DashboardSummary>;
+  };
+  sisterLink: {
+    list(): Promise<SisterLinkDto[]>;
+    create(input: SisterLinkCreateInput): Promise<SisterLinkDto>;
+    update(input: SisterLinkUpdateInput): Promise<SisterLinkDto>;
+    delete(input: { id: string }): Promise<{ ok: true }>;
   };
 }

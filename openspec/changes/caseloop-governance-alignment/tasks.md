@@ -97,43 +97,43 @@
 ## Batch 3 — 跨项目闭环 Webhook + Case 更新 + CLI/MCP
 
 ### 3.1 Webhook 公共能力（Red → Green）
-- [ ] 3.1.1 Red：新增 `packages/core/test/webhook-protocol.test.ts`，覆盖原始 body 验签、常量时间比较、`x-searchlab-signature` / `x-qj-signature` / `x-trafficlab-signature`、`missing_delivery_id`、`invalid_signature`、`duplicate`、`payload_mismatch`、7 天保留；确认失败。
-- [ ] 3.1.2 Green：新增 `packages/core/src/webhooks/verify.ts`、`deliveries.ts`，实现验签、租户解析与幂等记录；复跑测试。
-- [ ] 3.1.3 Red：新增 `packages/worker/test/webhook-tenant-resolution.test.ts`，覆盖 QJ project_id 唯一匹配、签名扫描、`ambiguous_link`、无链接；确认失败。
-- [ ] 3.1.4 Green：实现 QJ / RulePilot / TrafficLab 三种租户解析策略；复跑测试。
+- [x] 3.1.1 Red：新增 `packages/core/test/webhook-protocol.test.ts`，覆盖原始 body 验签、常量时间比较、`x-searchlab-signature` / `x-qj-signature` / `x-trafficlab-signature`、`missing_delivery_id`、`invalid_signature`、`duplicate`、`payload_mismatch`、7 天保留；确认失败。
+- [x] 3.1.2 Green：新增 `packages/core/src/webhooks/verify.ts`、`deliveries.ts`，实现验签、租户解析与幂等记录；复跑测试。
+- [x] 3.1.3 Red：新增 `packages/worker/test/webhook-tenant-resolution.test.ts`，覆盖 QJ project_id 唯一匹配、签名扫描、`ambiguous_link`、无链接；确认失败。
+- [x] 3.1.4 Green：实现 QJ / RulePilot / TrafficLab 三种租户解析策略；复跑测试。
 
 ### 3.2 RulePilot 闭环（Red → Green）
-- [ ] 3.2.1 Red：新增 `packages/worker/test/webhook-rulepilot.test.ts`，覆盖 `ruleset.published` 关联 Cluster/Case、推进 `fixing`、显式 `case_ids`、重复投递、`ruleset.rolled_back` 退回 `attributed`、closed 不回退、审计；确认失败。
-- [ ] 3.2.2 Green：新增 `/v1/webhooks/rulepilot` 处理器与状态回写，事务内写交付行与审计；复跑测试。
+- [x] 3.2.1 Red：新增 `packages/worker/test/webhook-rulepilot.test.ts`，覆盖 `ruleset.published` 关联 Cluster/Case、推进 `fixing`、显式 `case_ids`、重复投递、`ruleset.rolled_back` 退回 `attributed`、closed 不回退、审计；确认失败。
+- [x] 3.2.2 Green：新增 `/v1/webhooks/rulepilot` 处理器与状态回写，事务内写交付行与审计；复跑测试。
 
 ### 3.3 TrafficLab 闭环（Red → Green）
-- [ ] 3.3.1 Red：新增 `packages/worker/test/webhook-trafficlab.test.ts`，覆盖 `human_confirmed`、`rollout`/`rollback`、`extend`/`investigate` 忽略、`all_decisions` 只记录、`auto_close_verified`、`linked_experiment_id`/`linked_ruleset_version` 匹配、closed 回滚、重复投递；确认失败。
-- [ ] 3.3.2 Green：新增 `/v1/webhooks/trafficlab` 处理器与系统状态回写；复跑测试。
+- [x] 3.3.1 Red：新增 `packages/worker/test/webhook-trafficlab.test.ts`，覆盖 `human_confirmed`、`rollout`/`rollback`、`extend`/`investigate` 忽略、`all_decisions` 只记录、`auto_close_verified`、`linked_experiment_id`/`linked_ruleset_version` 匹配、closed 回滚、重复投递；确认失败。
+- [x] 3.3.2 Green：新增 `/v1/webhooks/trafficlab` 处理器与系统状态回写；复跑测试。
 
 ### 3.4 Case 更新与簇契约（Red → Green）
-- [ ] 3.4.1 Red：新增 `packages/worker/test/case-update.test.ts`，覆盖 `PATCH /v1/cases/:id` 字段映射、assignee 校验、null 解除、移簇重算、空更新 422、跨租户 404/422；确认失败。
-- [ ] 3.4.2 Green：新增 `case.update` 动作与 PATCH 路由，更新 `case.get` 的 `allowed_transitions`；复跑测试。
-- [ ] 3.4.3 Red：新增 `packages/worker/test/clusters-api.test.ts`，覆盖列表默认排序、status CSV、根因/来源/负责人过滤、游标、详情契约字段、representative_queries Top-5、跨租户 404；确认失败。
-- [ ] 3.4.4 Green：新增 `cluster.list/get/update` 动作与 `/v1/clusters` 路由；复跑测试。
-- [ ] 3.4.5 Red：新增 `packages/worker/test/cluster-merge-split.test.ts`，覆盖 merge 目标选择、源簇 closed、split 新簇/目标簇、非法成员、recluster 移动与截断、审计；确认失败。
-- [ ] 3.4.6 Green：实现 `cluster.merge/split/recluster` 事务与 REST 路由；复跑测试。
-- [ ] 3.4.7 Red：新增 `packages/worker/test/dashboard.test.ts`，覆盖治理总览指标、空租户、viewer；确认失败。
-- [ ] 3.4.8 Green：新增 `dashboard.summary` 动作与 `GET /v1/dashboard`；复跑测试。
+- [x] 3.4.1 Red：新增 `packages/worker/test/case-update.test.ts`，覆盖 `PATCH /v1/cases/:id` 字段映射、assignee 校验、null 解除、移簇重算、空更新 422、跨租户 404/422；确认失败。
+- [x] 3.4.2 Green：新增 `case.update` 动作与 PATCH 路由，更新 `case.get` 的 `allowed_transitions`；复跑测试。
+- [x] 3.4.3 Red：新增 `packages/worker/test/clusters-api.test.ts`，覆盖列表默认排序、status CSV、根因/来源/负责人过滤、游标、详情契约字段、representative_queries Top-5、跨租户 404；确认失败。
+- [x] 3.4.4 Green：新增 `cluster.list/get/update` 动作与 `/v1/clusters` 路由；复跑测试。
+- [x] 3.4.5 Red：新增 `packages/worker/test/cluster-merge-split.test.ts`，覆盖 merge 目标选择、源簇 closed、split 新簇/目标簇、非法成员、recluster 移动与截断、审计；确认失败。
+- [x] 3.4.6 Green：实现 `cluster.merge/split/recluster` 事务与 REST 路由；复跑测试。
+- [x] 3.4.7 Red：新增 `packages/worker/test/dashboard.test.ts`，覆盖治理总览指标、空租户、viewer；确认失败。
+- [x] 3.4.8 Green：新增 `dashboard.summary` 动作与 `GET /v1/dashboard`；复跑测试。
 
 ### 3.5 集成管理与客户端（Red → Green）
-- [ ] 3.5.1 Red：新增 `packages/worker/test/sister-links.test.ts`，覆盖 CRUD、AES-256-GCM、`has_token`、禁用/删除、QJ project_id 唯一、端点校验、审计、缺 `CREDENTIAL_KEY`；确认失败。
-- [ ] 3.5.2 Green：新增 `sisterLink.*` 动作与加密/脱敏逻辑；复跑测试。
-- [ ] 3.5.3 Green：更新 `@caseloop/api-client` 类型与 transport，补齐 Ingest/Import/Cluster/Dashboard/SisterLink 方法。
-- [ ] 3.5.4 Red：扩展 `packages/cli/test/commands.test.ts`，覆盖 `cluster list|get|merge|split`、`ingest`、`import`、`qj sync`、旧命令移除；确认失败。
-- [ ] 3.5.5 Green：实现 CLI 命令与参数解析；复跑 `pnpm --filter @caseloop/cli test`。
-- [ ] 3.5.6 Red：扩展 `packages/mcp/test/server.test.ts`，断言新工具存在、旧 patrol/regression 工具消失、schema 可用；确认失败。
-- [ ] 3.5.7 Green：确认 MCP 自动目录无需手写逻辑，必要时修正 `convert.ts`；复跑 `pnpm --filter @caseloop/mcp test`。
+- [x] 3.5.1 Red：新增 `packages/worker/test/sister-links.test.ts`，覆盖 CRUD、AES-256-GCM、`has_token`、禁用/删除、QJ project_id 唯一、端点校验、审计、缺 `CREDENTIAL_KEY`；确认失败。
+- [x] 3.5.2 Green：新增 `sisterLink.*` 动作与加密/脱敏逻辑；复跑测试。
+- [x] 3.5.3 Green：更新 `@caseloop/api-client` 类型与 transport，补齐 Ingest/Import/Cluster/Dashboard/SisterLink 方法。
+- [x] 3.5.4 Red：扩展 `packages/cli/test/commands.test.ts`，覆盖 `cluster list|get|merge|split`、`ingest`、`import`、`qj sync`、旧命令移除；确认失败。
+- [x] 3.5.5 Green：实现 CLI 命令与参数解析；复跑 `pnpm --filter @caseloop/cli test`。
+- [x] 3.5.6 Red：扩展 `packages/mcp/test/server.test.ts`，断言新工具存在、旧 patrol/regression 工具消失、schema 可用；确认失败。
+- [x] 3.5.7 Green：确认 MCP 自动目录无需手写逻辑，必要时修正 `convert.ts`；复跑 `pnpm --filter @caseloop/mcp test`。
 
 ### 3.6 Batch 3 验证
-- [ ] 3.6.1 `pnpm --filter @caseloop/core test`
-- [ ] 3.6.2 `pnpm --filter worker test`
-- [ ] 3.6.3 `pnpm --filter @caseloop/api-client test && pnpm --filter @caseloop/cli test && pnpm --filter @caseloop/mcp test`
-- [ ] 3.6.4 `pnpm --filter @caseloop/core typecheck && pnpm --filter worker typecheck && pnpm --filter @caseloop/cli typecheck`
+- [x] 3.6.1 `pnpm --filter @caseloop/core test`
+- [x] 3.6.2 `pnpm --filter worker test`
+- [x] 3.6.3 `pnpm --filter @caseloop/api-client test && pnpm --filter @caseloop/cli test && pnpm --filter @caseloop/mcp test`
+- [x] 3.6.4 `pnpm --filter @caseloop/core typecheck && pnpm --filter worker typecheck && pnpm --filter @caseloop/cli typecheck`
 
 ## Batch 4 — Web UI 升级与全量回归
 
@@ -177,3 +177,9 @@
 - 变更后：`pnpm -r test` 全部通过（core 23 文件/58 用例、worker 37 文件/276 用例、server 9/38、cli 3/24、mcp 3/11、api-client 2/6、web 9/20）；四个包 `typecheck` 通过；`check:boundary` 与 `check:client-boundary` 通过。
 - `pnpm --filter @caseloop/core db:generate` 报告 “No schema changes, nothing to migrate”；迁移链 `0008a_governance_cleanup` → 回填脚本 → `0008b_governance_constraints` 由 `test/migration-governance.test.ts` 覆盖。
 - 说明：任务 1.1.3 中新增动作（`case.ingest` / `cluster.*` / `qj.sync` / `sisterLink.*` 等）按 Batch 2/3 任务落地，本批测试仅断言旧动作已全部移除且保留动作完整；新增动作的“已注册”断言随对应 Batch 的 Red 测试补充。
+
+## 实施记录 — Batch 3（2026-12-13）
+
+- 范围：Webhook 公共能力（`webhooks/verify.ts`、`webhooks/deliveries.ts`）、RulePilot / TrafficLab 闭环、`case.update` + `PATCH/GET /v1/cases/:id`、簇 list/get/update/merge/split/recluster 与 `GET /v1/dashboard`、`sisterLink.*` 加密管理、api-client / `cl` CLI / `caseloop-mcp` 同步升级。
+- 验证：`pnpm -r test` 全部通过（core 27 文件/83 用例、worker 55/394、server 9/38、api-client 2/7、cli 3/29、mcp 3/11、web 9/20）；core / worker / server / cli `typecheck` 通过；`check:boundary` 与 `check:client-boundary` 通过。
+- 说明：`webhook_deliveries` 至少保留 7 天，worker 与 server 的小时级 cron 在快照保留后调用 `pruneDeliveries`；RulePilot / TrafficLab 的状态回写与交付行在同一事务内提交。

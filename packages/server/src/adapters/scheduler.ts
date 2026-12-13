@@ -1,4 +1,5 @@
 import { runSnapshotRetention } from "@caseloop/core/cron/cleanup";
+import { pruneDeliveries } from "@caseloop/core/webhooks/deliveries";
 import type { CoreServices, Database } from "@caseloop/core";
 import { pruneFinishedQueueJobs } from "./queue";
 
@@ -139,6 +140,7 @@ export function startScheduler(opts: SchedulerOptions): Scheduler {
 
   arm(SNAPSHOT_RETENTION_CRON, async () => {
     await runSnapshotRetention(opts.db);
+    await pruneDeliveries(opts.db);
     await pruneFinishedQueueJobs(
       opts.db,
       new Date(now().getTime() - QUEUE_JOB_RETENTION_MS),

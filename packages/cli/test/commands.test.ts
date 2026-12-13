@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -220,10 +220,158 @@ describe("run", () => {
     const harness = deps(undefined);
 
     expect(await run(["--help"], harness.deps)).toBe(0);
-    expect(harness.stdout.join("\n")).toContain("Usage");
+    const usage = harness.stdout.join("\n");
+    expect(usage).toContain("Usage");
+    expect(usage).toContain("cluster list");
+    expect(usage).toContain("ingest");
+    expect(usage).toContain("import");
+    expect(usage).toContain("qj sync");
 
     const versionHarness = deps(undefined);
     expect(await run(["-v"], versionHarness.deps)).toBe(0);
     expect(versionHarness.stdout.join("\n")).toMatch(/\d+\.\d+\.\d+/);
+  });
+
+  it("maps cluster commands onto the expected actions", async () => {
+    const client = stubClient({ clusters: [], next_cursor: null });
+    const harness = deps(client);
+
+    expect(
+      await run(
+        [
+          "cluster",
+          "list",
+          "--status",
+          "open,attributed",
+          "--root-cause",
+          "synonym",
+          "--signal-bucket",
+          "low_relevance",
+          "--assignee",
+          "u1",
+          "--q",
+          "iphone",
+          "--limit",
+          "5",
+        ],
+        harness.deps,
+      ),
+    ).toBe(0);
+    expect(await run(["cluster", "get", "clu_1"], harness.deps)).toBe(0);
+    expect(
+      await run(
+        ["cluster", "merge", "clu_1", "clu_2", "--target", "clu_2"],
+        harness.deps,
+      ),
+    ).toBe(0);
+    expect(
+      await run(
+        ["cluster", "split", "clu_1", "--case", "cas_1", "--case", "cas_2"],
+        harness.deps,
+      ),
+    ).toBe(0);
+
+    expect(client.request).toHaveBeenNthCalledWith(1, "cluster.list", {
+      status: "open,attributed",
+      root_cause_category: "synonym",
+      signal_bucket: "low_relevance",
+      assignee_id: "u1",
+      q: "iphone",
+      limit: 5,
+    });
+    expect(client.request).toHaveBeenNthCalledWith(2, "cluster.get", {
+      cluster_id: "clu_1",
+    });
+    expect(client.request).toHaveBeenNthCalledWith(3, "cluster.merge", {
+      cluster_ids: ["clu_1", "clu_2"],
+      target_cluster_id: "clu_2",
+    });
+    expect(client.request).toHaveBeenNthCalledWith(4, "cluster.split", {
+      cluster_id: "clu_1",
+      case_ids: ["cas_1", "cas_2"],
+    });
+  });
+
+  it("requires --case for cluster split and at least two ids for merge", async () => {
+    const client = stubClient();
+    const harness = deps(client);
+
+    expect(await run(["cluster", "split", "clu_1"], harness.deps)).toBe(2);
+    expect(await run(["cluster", "merge", "clu_1"], harness.deps)).toBe(2);
+    expect(client.request).not.toHaveBeenCalled();
+  });
+
+  it("ingests a JSON batch file and imports CSV content", async () => {
+    const dir = tempDir();
+    writeFileSync(
+      join(dir, "batch.json"),
+      JSON.stringify({
+        source: "online_signal",
+        items: [{ query: "iphone16pro", affected_pv: 12 }],
+      }),
+    );
+    writeFileSync(join(dir, "cases.csv"), "query\n蓝牙耳机\n");
+
+    const client = stubClient({ ingested: 1, deduplicated: 0, cluster_ids: [] });
+    const harness = deps(client, { cwd: dir });
+
+    expect(await run(["ingest", "--file", "batch.json"], harness.deps)).toBe(0);
+    expect(client.request).toHaveBeenNthCalledWith(1, "case.ingest", {
+      source: "online_signal",
+      items: [{ query: "iphone16pro", affected_pv: 12 }],
+    });
+
+    expect(
+      await run(
+        [
+          "import",
+          "--file",
+          "cases.csv",
+          "--format",
+          "csv",
+          "--dry-run",
+          "--skip-invalid",
+        ],
+        harness.deps,
+      ),
+    ).toBe(0);
+    expect(client.request).toHaveBeenNthCalledWith(2, "case.import", {
+      content: "query\n蓝牙耳机\n",
+      format: "csv",
+      dry_run: true,
+      skip_invalid: true,
+    });
+  });
+
+  it("reports a missing ingest file as a usage error", async () => {
+    const client = stubClient();
+    const harness = deps(client);
+
+    expect(await run(["ingest", "--file", "missing.json"], harness.deps)).toBe(
+      2,
+    );
+    expect(client.request).not.toHaveBeenCalled();
+    expect(harness.stderr.join("\n")).toContain("missing.json");
+  });
+
+  it("syncs a QueryJudge round through qj.sync", async () => {
+    const client = stubClient({
+      round_id: "rnd_1",
+      ingested: 2,
+      deduplicated: 0,
+      cluster_ids: [],
+    });
+    const harness = deps(client);
+
+    expect(
+      await run(
+        ["qj", "sync", "--round-id", "rnd_1", "--max-score", "1.5"],
+        harness.deps,
+      ),
+    ).toBe(0);
+    expect(client.request).toHaveBeenCalledWith("qj.sync", {
+      round_id: "rnd_1",
+      max_score: 1.5,
+    });
   });
 });

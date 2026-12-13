@@ -25,6 +25,22 @@ const RETAINED = [
   "connector.create",
   "llmProvider.create",
   "playbook.get",
+  "case.ingest",
+  "case.import",
+  "case.update",
+  "case.get",
+  "cluster.list",
+  "cluster.get",
+  "cluster.update",
+  "cluster.merge",
+  "cluster.split",
+  "cluster.recluster",
+  "dashboard.summary",
+  "qj.sync",
+  "sisterLink.list",
+  "sisterLink.create",
+  "sisterLink.update",
+  "sisterLink.delete",
 ];
 
 describe("action catalog", () => {

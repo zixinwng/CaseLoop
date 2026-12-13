@@ -20,8 +20,17 @@ import {
   serializeCase,
   type CaseDto,
 } from "../domain/case-machine";
-import { assignClusterForCase } from "../cluster/assignment";
+import {
+  assignClusterForCase,
+  findCluster,
+  recomputeCluster,
+} from "../cluster/assignment";
 import { computeQueryHash } from "../domain/query-hash";
+import {
+  assertActiveAssignee,
+  experimentIdSchema,
+  rulesetVersionSchema,
+} from "../domain/linkage";
 import type { ActionServices } from "../runtime/services";
 import {
   ActionError,
@@ -101,6 +110,15 @@ const getInput = z.object({
 const transitionInput = z.object({
   id: z.string().min(1),
   to: z.enum(CASE_STATUSES),
+});
+
+const updateInput = z.object({
+  id: z.string().min(1),
+  assigneeId: z.string().trim().min(1).max(200).nullable().optional(),
+  severity: z.enum(CASE_SEVERITIES).optional(),
+  clusterId: z.string().trim().min(1).max(200).nullable().optional(),
+  linkedRulesetVersion: rulesetVersionSchema.nullable().optional(),
+  linkedExperimentId: experimentIdSchema.nullable().optional(),
 });
 
 export interface CaseListOutput {
@@ -541,6 +559,90 @@ export const getCaseAction = defineAction<z.infer<typeof getInput>, CaseDto>({
       ),
       allowedTransitions: allowedTransitions(row.status),
       allowed_transitions: allowedTransitions(row.status),
+    };
+  },
+});
+
+/**
+ * Assignee, severity, cluster and fix-link edits. `null` clears a nullable
+ * field; an absent key leaves it untouched. The action never changes status
+ * (that stays on `case.transition`).
+ */
+export const updateCaseAction = defineAction<
+  z.infer<typeof updateInput>,
+  CaseDto
+>({
+  name: "case.update",
+  description:
+    "Update a case's owner, severity, cluster or linked ruleset/experiment.",
+  input: updateInput,
+  permission: caseWritePermission,
+  trustDefault: "auto",
+  audit: { entity: "case", entityId: (out) => out.id },
+  handler: async (ctx, input) => {
+    const row = await findCase(ctx.db, ctx.actor.tenantId, input.id);
+    if (row === undefined) throw new ActionError(404, "not_found");
+
+    const changes: Record<string, unknown> = {};
+    if (input.severity !== undefined) changes.severity = input.severity;
+    if (input.assigneeId !== undefined) {
+      if (input.assigneeId !== null) {
+        await assertActiveAssignee(
+          ctx.db,
+          ctx.actor.tenantId,
+          input.assigneeId,
+        );
+      }
+      changes.assigneeId = input.assigneeId;
+    }
+    if (input.clusterId !== undefined) {
+      if (input.clusterId !== null) {
+        const cluster = await findCluster(
+          ctx.db,
+          ctx.actor.tenantId,
+          input.clusterId,
+        );
+        if (cluster === undefined) {
+          throw new ActionError(422, "invalid_params");
+        }
+      }
+      changes.clusterId = input.clusterId;
+    }
+    if (input.linkedRulesetVersion !== undefined) {
+      changes.linkedRulesetVersion = input.linkedRulesetVersion;
+    }
+    if (input.linkedExperimentId !== undefined) {
+      changes.linkedExperimentId = input.linkedExperimentId;
+    }
+
+    if (Object.keys(changes).length === 0) {
+      throw new ActionError(422, "invalid_params");
+    }
+
+    const now = new Date();
+    await ctx.db
+      .update(cases)
+      .set({ ...changes, updatedAt: now })
+      .where(eq(cases.id, row.id));
+
+    if (input.clusterId !== undefined) {
+      if (row.clusterId !== null) {
+        await recomputeCluster(ctx.db, ctx.actor.tenantId, row.clusterId);
+      }
+      if (input.clusterId !== null) {
+        await recomputeCluster(ctx.db, ctx.actor.tenantId, input.clusterId);
+      }
+    }
+
+    const updated = await findCase(ctx.db, ctx.actor.tenantId, row.id);
+    if (updated === undefined) {
+      throw new ActionError(500, "internal_server_error");
+    }
+    const dto = serializeCase(updated);
+    return {
+      ...dto,
+      allowedTransitions: allowedTransitions(updated.status),
+      allowed_transitions: allowedTransitions(updated.status),
     };
   },
 });

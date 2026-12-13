@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { homedir as osHomedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import {
@@ -35,6 +35,13 @@ Commands:
   case get <id>
   case create --query <query> [--title <title>] [--description <text>] [--severity <level>] [--source <source>]
   case transition <id> --to <status>
+  cluster list [--status <csv>] [--root-cause <category>] [--signal-bucket <bucket>] [--assignee <id>] [--q <text>] [--limit <n>] [--cursor <cursor>]
+  cluster get <cluster_id>
+  cluster merge <cluster_id...> [--target <cluster_id>]
+  cluster split <cluster_id> --case <case_id> [--case <case_id>...] [--target <cluster_id>] [--title <title>]
+  ingest --file <json> [--source <source>]
+  import --file <csv|jsonl> [--format <csv|jsonl>] [--dry-run] [--skip-invalid]
+  qj sync --round-id <round_id> [--max-score <score>] [--project-id <id>]
   export cases [--format csv] [-o <file>] [--status <status>] [--source <source>] [--severity <severity>] [--limit <n>]
 
 Global options:
@@ -148,6 +155,45 @@ function formatList(value: unknown): string {
   return rows.map((row) => JSON.stringify(row)).join("\n");
 }
 
+function formatCluster(value: unknown): string {
+  if (!isRecord(value)) return JSON.stringify(value);
+  const parts = [
+    value.cluster_id,
+    value.status,
+    value.affected_pv === undefined ? undefined : `pv=${value.affected_pv}`,
+    value.title,
+  ].filter(
+    (part): part is string | number =>
+      (typeof part === "string" && part.length > 0) ||
+      typeof part === "number",
+  );
+  return parts.length > 0 ? parts.join("  ") : JSON.stringify(value);
+}
+
+function formatClusterList(value: unknown): string {
+  const rows =
+    isRecord(value) && Array.isArray(value.clusters) ? value.clusters : [];
+  if (rows.length === 0) return "No clusters.";
+  return rows.map(formatCluster).join("\n");
+}
+
+function readTextFile(deps: RunDeps, path: string): string {
+  const target = isAbsolute(path) ? path : join(deps.cwd, path);
+  try {
+    return readFileSync(target, "utf8");
+  } catch {
+    throw new UsageError(`cannot read file: ${path}`);
+  }
+}
+
+function numberOption(value: string | undefined, label: string): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) {
+    throw new UsageError(`${label} must be a number.`);
+  }
+  return parsed;
+}
+
 function formatValue(value: unknown): string {
   if (typeof value === "string") return value;
   return JSON.stringify(value, null, 2) ?? String(value);
@@ -181,7 +227,7 @@ function pickInput(
   const input: Record<string, string> = {};
   for (const key of keys) {
     const value = options[key];
-    if (value !== undefined) input[key] = value;
+    if (typeof value === "string") input[key] = value;
   }
   return input;
 }
@@ -323,6 +369,168 @@ async function caseCommand(
   }
 }
 
+async function clusterCommand(
+  args: CliArgs,
+  deps: RunDeps,
+  sub: string | undefined,
+  rest: string[],
+): Promise<number> {
+  switch (sub) {
+    case "list": {
+      const input: Record<string, unknown> = pickInput(args.options, [
+        "status",
+        "root-cause",
+        "signal-bucket",
+        "assignee",
+        "q",
+        "cursor",
+      ]);
+      // REST contract uses snake_case field names.
+      for (const [flag, field] of [
+        ["root-cause", "root_cause_category"],
+        ["signal-bucket", "signal_bucket"],
+        ["assignee", "assignee_id"],
+      ] as const) {
+        const value = input[flag];
+        delete input[flag];
+        if (value !== undefined) input[field] = value;
+      }
+      if (args.options.limit !== undefined) {
+        input.limit = numberOption(args.options.limit, "--limit");
+      }
+      const client = apiClient(args, deps);
+      const result = await client.request("cluster.list", input);
+      return printResult(args, deps, result, formatClusterList);
+    }
+
+    case "get": {
+      const clusterId = required(rest[0], "cluster id");
+      const client = apiClient(args, deps);
+      const result = await client.request("cluster.get", {
+        cluster_id: clusterId,
+      });
+      return printResult(args, deps, result, formatCluster);
+    }
+
+    case "merge": {
+      const clusterIds = [...new Set(rest)];
+      if (clusterIds.length < 2) {
+        throw new UsageError(
+          "cluster merge requires at least two cluster ids.",
+        );
+      }
+      const input: Record<string, unknown> = { cluster_ids: clusterIds };
+      if (args.options.target !== undefined) {
+        input.target_cluster_id = args.options.target;
+      }
+      const client = apiClient(args, deps);
+      const result = await client.request("cluster.merge", input);
+      return printResult(
+        args,
+        deps,
+        result,
+        (value) =>
+          isRecord(value) && typeof value.target_cluster_id === "string"
+            ? `merged into ${value.target_cluster_id} (${String(value.moved_cases)} case(s) moved)`
+            : formatValue(value),
+      );
+    }
+
+    case "split": {
+      const clusterId = required(rest[0], "cluster id");
+      const caseIds = args.options.case ?? [];
+      if (caseIds.length === 0) {
+        throw new UsageError("cluster split requires at least one --case.");
+      }
+      const input: Record<string, unknown> = {
+        cluster_id: clusterId,
+        case_ids: caseIds,
+      };
+      if (args.options.target !== undefined) {
+        input.target_cluster_id = args.options.target;
+      }
+      if (args.options.title !== undefined) {
+        input.title = args.options.title;
+      }
+      const client = apiClient(args, deps);
+      const result = await client.request("cluster.split", input);
+      return printResult(
+        args,
+        deps,
+        result,
+        (value) =>
+          isRecord(value) && typeof value.cluster_id === "string"
+            ? `moved ${String(value.moved_cases)} case(s) into ${value.cluster_id}`
+            : formatValue(value),
+      );
+    }
+
+    default:
+      throw new UsageError(`unknown cluster command: ${sub ?? "(none)"}`);
+  }
+}
+
+async function ingestCommand(
+  args: CliArgs,
+  deps: RunDeps,
+): Promise<number> {
+  const path = required(args.options.file, "--file");
+  const content = readTextFile(deps, path);
+  let payload: unknown;
+  try {
+    payload = JSON.parse(content);
+  } catch {
+    throw new UsageError("--file must contain a JSON ingest batch.");
+  }
+  if (!isRecord(payload)) {
+    throw new UsageError("--file must contain a JSON object.");
+  }
+  const input: Record<string, unknown> = { ...payload };
+  if (args.options.source !== undefined) input.source = args.options.source;
+
+  const client = apiClient(args, deps);
+  const result = await client.request("case.ingest", input);
+  return printResult(args, deps, result, formatValue);
+}
+
+async function importCommand(
+  args: CliArgs,
+  deps: RunDeps,
+): Promise<number> {
+  const path = required(args.options.file, "--file");
+  const input: Record<string, unknown> = {
+    content: readTextFile(deps, path),
+  };
+  if (args.options.format !== undefined) input.format = args.options.format;
+  if (args.options["dry-run"] === true) input.dry_run = true;
+  if (args.options["skip-invalid"] === true) input.skip_invalid = true;
+
+  const client = apiClient(args, deps);
+  const result = await client.request("case.import", input);
+  return printResult(args, deps, result, formatValue);
+}
+
+async function qjCommand(
+  args: CliArgs,
+  deps: RunDeps,
+  sub: string | undefined,
+): Promise<number> {
+  if (sub !== "sync") {
+    throw new UsageError(`unknown qj command: ${sub ?? "(none)"}`);
+  }
+  const roundId = required(args.options["round-id"], "--round-id");
+  const input: Record<string, unknown> = { round_id: roundId };
+  if (args.options["max-score"] !== undefined) {
+    input.max_score = numberOption(args.options["max-score"], "--max-score");
+  }
+  if (args.options["project-id"] !== undefined) {
+    input.project_id = args.options["project-id"];
+  }
+  const client = apiClient(args, deps);
+  const result = await client.request("qj.sync", input);
+  return printResult(args, deps, result, formatValue);
+}
+
 async function exportCommand(
   args: CliArgs,
   deps: RunDeps,
@@ -396,6 +604,14 @@ async function dispatch(args: CliArgs, deps: RunDeps): Promise<number> {
       return configCommand(args, deps, sub);
     case "case":
       return caseCommand(args, deps, sub, rest);
+    case "cluster":
+      return clusterCommand(args, deps, sub, rest);
+    case "ingest":
+      return ingestCommand(args, deps);
+    case "import":
+      return importCommand(args, deps);
+    case "qj":
+      return qjCommand(args, deps, sub);
     case "export":
       return exportCommand(args, deps, sub);
     default:

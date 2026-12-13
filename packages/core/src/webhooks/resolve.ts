@@ -119,3 +119,25 @@ export function resolveQueryJudgeTenant(
     ...(projectId === undefined ? {} : { projectId }),
   });
 }
+
+export function resolveRulePilotTenant(
+  db: Database,
+  services: ActionServices,
+  rawBody: string,
+  signatureHeader: string | undefined,
+): Promise<ResolveResult> {
+  return resolveTenantBySignature(db, services, rawBody, signatureHeader, {
+    type: "rulepilot",
+  });
+}
+
+export function resolveTrafficLabTenant(
+  db: Database,
+  services: ActionServices,
+  rawBody: string,
+  signatureHeader: string | undefined,
+): Promise<ResolveResult> {
+  return resolveTenantBySignature(db, services, rawBody, signatureHeader, {
+    type: "trafficlab",
+  });
+}

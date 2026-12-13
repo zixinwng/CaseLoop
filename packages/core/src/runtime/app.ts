@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { actionRoutes } from "../routes/actions";
 import { auditRoutes } from "../routes/audit";
 import { caseRoutes } from "../routes/cases";
+import { clusterRoutes } from "../routes/clusters";
+import { dashboardRoutes } from "../routes/dashboard";
 import { authRoutes, setupRoutes } from "../routes/auth";
 import { demoRoutes } from "../routes/demo";
 import { ingestRoutes } from "../routes/ingest";
@@ -51,6 +53,8 @@ export function createApp(
   api.route("/setup", setupRoutes);
   api.route("/actions", actionRoutes);
   api.route("/cases", caseRoutes);
+  api.route("/clusters", clusterRoutes);
+  api.route("/dashboard", dashboardRoutes);
   api.route("/ingest", ingestRoutes);
   api.route("/integrations", integrationRoutes);
   api.route("/webhooks", webhookRoutes);

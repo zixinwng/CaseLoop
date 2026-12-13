@@ -97,7 +97,7 @@ describe("action routes", () => {
 
     const apiBody = (await apiMeta.json()) as { actions: unknown[] };
     const v1Body = (await v1Meta.json()) as { actions: unknown[] };
-    expect(apiBody.actions).toHaveLength(40);
+    expect(apiBody.actions).toHaveLength(52);
     expect(v1Body).toEqual(apiBody);
   });
 

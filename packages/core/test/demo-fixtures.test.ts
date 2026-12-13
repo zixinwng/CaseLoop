@@ -22,17 +22,11 @@ describe("demoLlmContent", () => {
     expect(typeof json.hypothesis).toBe("string");
   });
 
-  it("returns patrol scores matching the item count and a regression verdict", () => {
-    const scores = JSON.parse(demoLlmContent([
-      { role: "system", content: "你是电商搜索巡检助手。相关性评分。" },
-      { role: "user", content: "```json\n{\"items\":[{},{},{},{}]}\n```" },
-    ]));
-    expect(scores.scores).toHaveLength(4);
-
-    const verdict = JSON.parse(demoLlmContent([
-      { role: "system", content: "你是电商搜索 badcase 回归验证助手。" },
+  it("falls back to an ok payload for unsupported prompts", () => {
+    const fallback = JSON.parse(demoLlmContent([
+      { role: "system", content: "未知用途" },
       { role: "user", content: "```json\n{\"query\":\"猫粮\"}\n```" },
     ]));
-    expect(verdict.passed).toBe(true);
+    expect(fallback).toEqual({ ok: true });
   });
 });

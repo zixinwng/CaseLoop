@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { NormalizedItem } from "../connector/rest";
 import type { Database } from "../db/database";
 import { attributions, caseEvents, cases, snapshots } from "../db/schema";
@@ -73,9 +73,8 @@ function payloadObject(raw: string | null): Record<string, unknown> | null {
 }
 
 /**
- * The evidence set (design §4): this case's snapshots UNION case-less patrol
- * snapshots with the same (tenant, query). Grouping by (connectorId, query)
- * keeps diffs from mixing connectors.
+ * The evidence set (design §4): this case's snapshots. Grouping by
+ * (connectorId, query) keeps diffs from mixing connectors.
  */
 async function loadSnapshotGroups(
   db: Database,
@@ -88,14 +87,7 @@ async function loadSnapshotGroups(
     .where(
       and(
         eq(snapshots.tenantId, tenantId),
-        or(
-          eq(snapshots.caseId, caseRow.id),
-          and(
-            isNull(snapshots.caseId),
-            eq(snapshots.query, caseRow.query),
-            eq(snapshots.trigger, "patrol"),
-          ),
-        ),
+        eq(snapshots.caseId, caseRow.id),
       ),
     )
     .orderBy(desc(snapshots.createdAt), desc(snapshots.id));

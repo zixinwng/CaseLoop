@@ -21,19 +21,10 @@ interface CaseRow {
   createdAt: string;
 }
 
-interface PatrolHit {
-  id: string;
-  query: string;
-  rule: string;
-  createdAt: string;
-  caseId: string | null;
-}
-
 const { t, locale } = useI18n();
 
 const summary = ref<CaseSummary | null>(null);
 const recentCases = ref<CaseRow[]>([]);
-const recentHits = ref<PatrolHit[]>([]);
 const loading = ref(false);
 const errorKey = ref<string | null>(null);
 
@@ -42,7 +33,7 @@ const STATUS_ORDER: CaseStatus[] = [
   "triaged",
   "attributed",
   "fixing",
-  "pending_regression",
+  "verified",
   "closed",
   "reopened",
 ];
@@ -54,7 +45,7 @@ const statusTone: Record<CaseStatus, "accent" | "success" | "warning" | "danger"
   triaged: "warning",
   attributed: "warning",
   fixing: "accent",
-  pending_regression: "warning",
+  verified: "success",
   closed: "success",
   reopened: "danger",
 };
@@ -93,14 +84,12 @@ async function load() {
   loading.value = true;
   errorKey.value = null;
   try {
-    const [summaryResult, caseResult, hitResult] = await Promise.all([
+    const [summaryResult, caseResult] = await Promise.all([
       apiAction<CaseSummary>("case.summary"),
       apiAction<{ rows: CaseRow[] }>("case.list"),
-      apiAction<PatrolHit[]>("patrolHit.list", { limit: 5 }),
     ]);
     summary.value = summaryResult;
     recentCases.value = caseResult.rows.slice(0, 5);
-    recentHits.value = hitResult.slice(0, 5);
   } catch (error) {
     errorKey.value =
       error instanceof ApiError && error.code === "forbidden"
@@ -196,30 +185,10 @@ onMounted(load);
         <p v-else class="dashboard__hint">{{ t("page.dashboard.empty") }}</p>
       </UiCard>
 
-      <UiCard :title="t('page.dashboard.recentHits')">
-        <ul v-if="recentHits.length > 0" class="recent-list">
-          <li v-for="hit in recentHits" :key="hit.id">
-            <span class="recent-list__main">{{ hit.query }}</span>
-            <span class="recent-list__meta">{{ hit.rule }}</span>
-            <RouterLink
-              v-if="hit.caseId"
-              class="dashboard__link"
-              :to="{ name: 'case-detail', params: { id: hit.caseId } }"
-            >
-              {{ t("page.dashboard.openCase") }}
-            </RouterLink>
-          </li>
-        </ul>
-        <p v-else class="dashboard__hint">{{ t("page.dashboard.empty") }}</p>
-      </UiCard>
-
       <UiCard :title="t('page.dashboard.quickLinks')">
         <div class="quick-links">
           <RouterLink class="dashboard__link" :to="{ name: 'report' }">
             {{ t("page.dashboard.links.report") }}
-          </RouterLink>
-          <RouterLink class="dashboard__link" :to="{ name: 'patrol' }">
-            {{ t("page.dashboard.links.patrol") }}
           </RouterLink>
           <RouterLink class="dashboard__link" :to="{ name: 'admin-connectors' }">
             {{ t("page.dashboard.links.connectors") }}

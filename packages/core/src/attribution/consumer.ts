@@ -150,6 +150,15 @@ export async function processAttributionMessage(
 ): Promise<void> {
   const { db, services, fetchFn } = deps;
 
+  if (message.kind === "cluster") {
+    // Cluster-level attribution lands in Batch 2; until then the message is
+    // acknowledged without side effects so the cluster stays `open`.
+    console.warn(
+      `attribution: cluster ${message.clusterId} attribution is not enabled yet`,
+    );
+    return;
+  }
+
   const caseRow = await findCase(db, message.tenantId, message.caseId);
   if (caseRow === undefined) {
     // Tenant-scoped miss: nothing to run, and no run row to leave behind.

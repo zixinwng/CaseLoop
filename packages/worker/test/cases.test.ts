@@ -141,7 +141,6 @@ describe("case actions", () => {
     const after = await getCase(actor, created.id);
     expect(after.status).toBe("new");
     expect(after.events).toHaveLength(0);
-    expect(after.latestRegressionRun).toBeUndefined();
   });
 
   it("closed → reopened → triaged path works; reopened from non-closed is 409", async () => {
@@ -157,7 +156,7 @@ describe("case actions", () => {
       "triaged",
       "attributed",
       "fixing",
-      "pending_regression",
+      "verified",
       "closed",
     ] as const) {
       const step = await transition(actor, created.id, to);
@@ -183,7 +182,7 @@ describe("case actions", () => {
       "triaged",
       "attributed",
       "fixing",
-      "pending_regression",
+      "verified",
       "closed",
     ] as const;
     for (const to of closePath) {
@@ -200,7 +199,7 @@ describe("case actions", () => {
       "triaged",
       "attributed",
       "fixing",
-      "pending_regression",
+      "verified",
       "closed",
     ] as const) {
       await transition(actor, created.id, to);

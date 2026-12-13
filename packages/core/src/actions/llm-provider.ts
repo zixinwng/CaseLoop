@@ -7,6 +7,7 @@ import {
 } from "../crypto/credentials";
 import type { Database } from "../db/database";
 import {
+  LLM_PURPOSES,
   llmProviders,
   type LlmProviderType,
   type LlmPurpose,
@@ -18,7 +19,6 @@ import {
   type Permission,
 } from "./types";
 
-const LLM_PURPOSES = ["patrol", "attribution", "description", "regression"] as const;
 const LLM_PROVIDER_TYPES = ["openai_compat", "workers_ai"] as const;
 
 const adminPermission: Permission = {

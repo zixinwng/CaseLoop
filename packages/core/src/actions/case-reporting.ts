@@ -19,19 +19,14 @@ import type {
   CaseSource,
   CaseStatus,
 } from "../db/schema";
-import { attributions, cases } from "../db/schema";
+import {
+  attributions,
+  cases,
+  CASE_SOURCES,
+  CASE_STATUSES,
+} from "../db/schema";
 import { caseReadPermission } from "./case";
 import { ActionError, defineAction } from "./types";
-
-const CASE_STATUSES = [
-  "new",
-  "triaged",
-  "attributed",
-  "fixing",
-  "pending_regression",
-  "closed",
-  "reopened",
-] as const satisfies readonly CaseStatus[];
 
 const CASE_SEVERITIES = [
   "low",
@@ -39,12 +34,6 @@ const CASE_SEVERITIES = [
   "high",
   "critical",
 ] as const satisfies readonly CaseSeverity[];
-
-const CASE_SOURCES = [
-  "manual",
-  "webhook",
-  "patrol",
-] as const satisfies readonly CaseSource[];
 
 export interface CaseSummary {
   total: number;
@@ -321,7 +310,7 @@ export interface VariantStatusCounts {
   triaged: number;
   attributed: number;
   fixing: number;
-  pending_regression: number;
+  verified: number;
   closed: number;
   reopened: number;
 }

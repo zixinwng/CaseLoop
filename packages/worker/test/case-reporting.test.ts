@@ -37,7 +37,7 @@ function seedCase(
   tenant: string,
   status: CaseStatus,
   severity: "low" | "medium" | "high" | "critical",
-  source: "manual" | "webhook" | "patrol",
+  source: "manual" | "feedback" | "online_signal" | "queryjudge" | "csv_import",
   options: {
     variantId?: string | null;
     variantKey?: string | null;
@@ -48,6 +48,7 @@ function seedCase(
     id,
     tenantId: tenant,
     query: `query-${id}`,
+    queryHash: "a".repeat(64),
     source,
     status,
     severity,
@@ -70,9 +71,9 @@ describe("case reporting", () => {
   it("summarizes cases by status, severity and source within the tenant", async () => {
     await db.delete(cases);
     await db.insert(cases).values([
-      seedCase("a1", tenantId, "new", "high", "patrol"),
+      seedCase("a1", tenantId, "new", "high", "online_signal"),
       seedCase("a2", tenantId, "closed", "low", "manual"),
-      seedCase("a3", tenantId, "triaged", "medium", "webhook"),
+      seedCase("a3", tenantId, "triaged", "medium", "feedback"),
       seedCase("b1", "tenant-b", "new", "high", "manual"),
     ]);
 
@@ -100,7 +101,7 @@ describe("case reporting", () => {
       awaitingAttribution: 1,
       byStatus: { new: 1, triaged: 1, closed: 1 },
       bySeverity: { high: 1, low: 1, medium: 1, critical: 0 },
-      bySource: { patrol: 1, manual: 1, webhook: 1 },
+      bySource: { online_signal: 1, manual: 1, feedback: 1 },
     });
   });
 
@@ -108,12 +109,12 @@ describe("case reporting", () => {
     await db.delete(cases);
     await db.insert(cases).values([
       {
-        ...seedCase("e1", tenantId, "new", "high", "patrol"),
+        ...seedCase("e1", tenantId, "new", "high", "online_signal"),
         title: '=HYPERLINK("http://x","click")',
         createdAt: new Date("2026-12-08T10:00:03Z"),
       },
       {
-        ...seedCase("e2", tenantId, "triaged", "medium", "webhook"),
+        ...seedCase("e2", tenantId, "triaged", "medium", "feedback"),
         createdAt: new Date("2026-12-08T10:00:02Z"),
       },
       {
@@ -200,7 +201,7 @@ describe("case reporting", () => {
         createdAt: new Date("2026-12-02T00:00:00Z"),
       },
       {
-        ...seedCase("b1", tenantId, "triaged", "medium", "webhook"),
+        ...seedCase("b1", tenantId, "triaged", "medium", "feedback"),
         variantId: "exp-1:B",
         variantKey: "B",
         createdAt: new Date("2026-12-03T00:00:00Z"),
@@ -212,7 +213,7 @@ describe("case reporting", () => {
         createdAt: new Date("2026-12-04T00:00:00Z"),
       },
       {
-        ...seedCase("u1", tenantId, "fixing", "high", "patrol"),
+        ...seedCase("u1", tenantId, "fixing", "high", "online_signal"),
         variantId: null,
         variantKey: null,
         createdAt: new Date("2026-12-05T00:00:00Z"),
@@ -304,7 +305,7 @@ describe("case reporting", () => {
           triaged: 0,
           attributed: 0,
           fixing: 0,
-          pending_regression: 0,
+          verified: 0,
           closed: 0,
           reopened: 0,
         },

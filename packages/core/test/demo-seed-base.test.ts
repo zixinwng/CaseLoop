@@ -13,7 +13,6 @@ import { seedDemoBase } from "../src/demo/seed-base";
 import {
   llmProviders,
   memberships,
-  patrolQueries,
   playbooks,
   searchConnectors,
   setupState,
@@ -40,9 +39,8 @@ describe("seedDemoBase", () => {
     expect(await db.select().from(memberships)).toHaveLength(5);
     expect(await db.select().from(setupState)).toHaveLength(1);
     expect(await db.select().from(searchConnectors)).toHaveLength(1);
-    expect(await db.select().from(llmProviders)).toHaveLength(4);
+    expect(await db.select().from(llmProviders)).toHaveLength(3);
     expect(await db.select().from(playbooks)).toHaveLength(1);
-    expect(await db.select().from(patrolQueries)).toHaveLength(8);
 
     const [admin] = await db.select().from(users).where(eq(users.id, DEMO_ADMIN_USER_ID));
     expect(admin.email).toBe(DEMO_ADMIN_EMAIL);

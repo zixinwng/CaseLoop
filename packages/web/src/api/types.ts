@@ -37,36 +37,6 @@ export interface AttributionRunSummary {
   createdAt: string;
 }
 
-export type RegressionRunStatus = "running" | "passed" | "failed" | "error";
-export type RegressionVerdictMethod = "rule_replay" | "llm_diff";
-export type RegressionQjStatus = "pending" | "done" | "failed";
-
-/** Full regression run row returned by regression.list. */
-export interface RegressionRunDto {
-  id: string;
-  status: RegressionRunStatus;
-  verdictMethod: RegressionVerdictMethod | null;
-  /** Stored JSON verdict, parsed defensively by the page. */
-  verdict: unknown;
-  reason: string | null;
-  qjStatus: RegressionQjStatus | null;
-  /** QueryJudge metrics JSON, parsed defensively by the page. */
-  qjMetrics: unknown;
-  startedAt: string;
-  finishedAt: string | null;
-  createdAt: string;
-}
-
-/** Summary embedded in case.get for the detail card header. */
-export interface LatestRegressionRun {
-  id: string;
-  status: RegressionRunStatus;
-  verdictMethod: RegressionVerdictMethod | null;
-  reason: string | null;
-  qjStatus: RegressionQjStatus | null;
-  createdAt: string;
-}
-
 export type QjJudgingMode = "human_llm" | "llm_panel" | "llm_cascade";
 
 /** qjsIntegration.get response; the token is always a mask or empty. */

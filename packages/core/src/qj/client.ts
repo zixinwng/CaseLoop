@@ -1,53 +1,41 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import type { NormalizedItem } from "../connector/rest";
+import { NormalizedItem } from "../connector/rest";
 import {
   decryptCredential,
   loadCredentialKey,
 } from "../crypto/credentials";
 import type { Database } from "../db/database";
-import { qjIntegrations } from "../db/schema";
+import { sisterLinks } from "../db/schema";
 import type { ActionServices } from "../runtime/services";
 
-export const QJ_JUDGING_MODES = [
-  "human_llm",
-  "llm_panel",
-  "llm_cascade",
-] as const;
+/**
+ * Read-only QueryJudge client. CaseLoop no longer creates rounds, imports
+ * results, starts rounds or polls progress/metrics: offline evaluation belongs
+ * to QueryJudge. Only the low-score pull, link config loading and error
+ * mapping remain.
+ */
 
-export type QjJudgingMode = (typeof QJ_JUDGING_MODES)[number];
+export interface QjLinkConfig {
+  project_id?: string;
+  default_max_score?: number;
+}
 
-const baseConfigSchema = z.object({
-  baseUrl: z.string().url(),
-  projectId: z.string().trim().min(1),
-  token: z.string().trim().min(1),
-  judgingMode: z.enum(QJ_JUDGING_MODES),
-  llmConfigIds: z.array(z.string().trim().min(1)),
-});
+export const qjLinkConfigSchema = z
+  .object({
+    project_id: z.string().trim().min(1).optional(),
+    default_max_score: z.number().positive().optional(),
+  })
+  .passthrough();
 
-export const qjConfigSchema = baseConfigSchema.superRefine((value, ctx) => {
-  const ids = value.llmConfigIds;
-  if (value.judgingMode === "human_llm") {
-    if (ids.length !== 1) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["llmConfigIds"],
-        message: "human_llm requires exactly one LLM config",
-      });
-    }
-    return;
-  }
+export interface QjConfig {
+  baseUrl: string;
+  projectId: string;
+  token: string;
+  defaultMaxScore: number;
+}
 
-  if (ids.length !== 2 || new Set(ids).size !== 2) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["llmConfigIds"],
-      message: `${value.judgingMode} requires exactly two distinct LLM configs`,
-    });
-  }
-});
-
-export type QjConfig = z.infer<typeof qjConfigSchema>;
+export const DEFAULT_QJ_MAX_SCORE = 1.5;
 
 export class QjError extends Error {
   constructor(
@@ -110,128 +98,75 @@ export async function qjRequest<T = unknown>(
   }
 }
 
-export async function qjEnsureQuery(
-  config: QjConfig,
-  query: string,
-  fetchFn: typeof fetch = fetch,
-): Promise<void> {
-  await qjRequest(
-    config,
-    "POST",
-    `/projects/${encodeURIComponent(config.projectId)}/queries/import`,
-    { format: "jsonl", content: JSON.stringify({ text: query }) },
-    fetchFn,
-  );
+/** One item of `GET /v1/rounds/:round_id/low-score-queries`. */
+export interface QjLowScoreQuery {
+  query_id?: string;
+  query: string;
+  query_hash?: string;
+  avg_score?: number;
+  zero_result?: boolean;
+  error_tags?: string[];
+  symptom_tags?: string[];
+  reasons?: string[];
+  daily_pv?: number;
+  category?: string;
+  top_k_items?: NormalizedItem[];
 }
 
-export async function qjCreateRound(
-  config: QjConfig,
-  name: string,
-  fetchFn: typeof fetch = fetch,
-): Promise<string> {
-  const response = await qjRequest<{ round?: { id?: unknown } }>(
-    config,
-    "POST",
-    `/projects/${encodeURIComponent(config.projectId)}/rounds`,
-    {
-      name,
-      judging: {
-        mode: config.judgingMode,
-        llm_config_ids: config.llmConfigIds,
-      },
-    },
-    fetchFn,
-  );
-  const id = response?.round?.id;
-  if (typeof id !== "string" || id.length === 0) {
-    throw new QjError(502, "invalid_response");
-  }
-  return id;
+export interface QjLowScorePage {
+  queries: QjLowScoreQuery[];
+  next_cursor: string | null;
 }
 
-export async function qjImportResults(
+const lowScorePageSchema = z
+  .object({
+    queries: z.array(
+      z
+        .object({
+          query: z.string(),
+        })
+        .passthrough(),
+    ),
+    next_cursor: z.string().nullable().optional(),
+  })
+  .passthrough();
+
+/**
+ * Pull one page of low-score queries for a round. The caller normalises and
+ * re-hashes each query; QueryJudge's `query_hash` is advisory only.
+ */
+export async function qjLowScoreQueries(
   config: QjConfig,
   roundId: string,
-  items: NormalizedItem[],
-  query: string,
+  opts: { maxScore?: number; limit?: number; cursor?: string } = {},
   fetchFn: typeof fetch = fetch,
-): Promise<void> {
-  const content = items
-    .map((item, index) =>
-      JSON.stringify({
-        query,
-        product_id: item.item_id,
-        title: item.title ?? "",
-        rank: index + 1,
-        category: item.category ?? "",
-        price: item.price ?? "",
-      }),
-    )
-    .join("\n");
+): Promise<QjLowScorePage> {
+  const params = new URLSearchParams();
+  params.set("max_score", String(opts.maxScore ?? config.defaultMaxScore));
+  params.set("limit", String(opts.limit ?? 100));
+  if (opts.cursor !== undefined) params.set("cursor", opts.cursor);
 
-  await qjRequest(
-    config,
-    "POST",
-    `/rounds/${encodeURIComponent(roundId)}/import-results`,
-    { format: "jsonl", content },
-    fetchFn,
-  );
-}
-
-export async function qjStartRound(
-  config: QjConfig,
-  roundId: string,
-  fetchFn: typeof fetch = fetch,
-): Promise<void> {
-  await qjRequest(
-    config,
-    "POST",
-    `/rounds/${encodeURIComponent(roundId)}/start`,
-    undefined,
-    fetchFn,
-  );
-}
-
-export async function qjProgress(
-  config: QjConfig,
-  roundId: string,
-  fetchFn: typeof fetch = fetch,
-): Promise<{ status: string; percent?: number }> {
-  const response = await qjRequest<{ status?: unknown; percent?: unknown }>(
+  const raw = await qjRequest<unknown>(
     config,
     "GET",
-    `/rounds/${encodeURIComponent(roundId)}/progress`,
+    `/rounds/${encodeURIComponent(roundId)}/low-score-queries?${params.toString()}`,
     undefined,
     fetchFn,
   );
-  if (typeof response?.status !== "string") {
+  const parsed = lowScorePageSchema.safeParse(raw);
+  if (!parsed.success) {
     throw new QjError(502, "invalid_response");
   }
   return {
-    status: response.status,
-    ...(typeof response.percent === "number"
-      ? { percent: response.percent }
-      : {}),
+    queries: parsed.data.queries as QjLowScoreQuery[],
+    next_cursor: parsed.data.next_cursor ?? null,
   };
-}
-
-export async function qjMetrics(
-  config: QjConfig,
-  roundId: string,
-  fetchFn: typeof fetch = fetch,
-): Promise<unknown> {
-  return qjRequest(
-    config,
-    "GET",
-    `/rounds/${encodeURIComponent(roundId)}/metrics`,
-    undefined,
-    fetchFn,
-  );
 }
 
 /**
  * Consumer-side loader: never throws. A missing row, missing credential key,
  * decrypt failure, or corrupt stored JSON all degrade to "not configured".
+ * Reads the unified `sister_links` table (`type='queryjudge'`, enabled).
  */
 export async function loadQjConfig(
   db: Database,
@@ -241,19 +176,44 @@ export async function loadQjConfig(
   try {
     const [row] = await db
       .select()
-      .from(qjIntegrations)
-      .where(eq(qjIntegrations.tenantId, tenantId))
+      .from(sisterLinks)
+      .where(
+        and(
+          eq(sisterLinks.tenantId, tenantId),
+          eq(sisterLinks.type, "queryjudge"),
+          eq(sisterLinks.enabled, true),
+        ),
+      )
       .limit(1);
-    if (row === undefined) return null;
+    if (
+      row === undefined ||
+      row.endpoint === null ||
+      row.endpoint.trim() === "" ||
+      row.tokenEncrypted === null
+    ) {
+      return null;
+    }
 
     const key = await loadCredentialKey({
       CREDENTIAL_KEY: services.credentialKey,
     });
     if (key === null) return null;
 
-    const plaintext = await decryptCredential(key, row.config);
-    const parsed = qjConfigSchema.safeParse(JSON.parse(plaintext));
-    return parsed.success ? parsed.data : null;
+    const token = await decryptCredential(key, row.tokenEncrypted);
+    const parsed = qjLinkConfigSchema.safeParse(
+      row.configJson === null ? {} : JSON.parse(row.configJson),
+    );
+    if (!parsed.success) return null;
+    const projectId = parsed.data.project_id;
+    if (projectId === undefined) return null;
+
+    return {
+      baseUrl: row.endpoint,
+      projectId,
+      token,
+      defaultMaxScore:
+        parsed.data.default_max_score ?? DEFAULT_QJ_MAX_SCORE,
+    };
   } catch {
     return null;
   }

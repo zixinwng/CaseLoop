@@ -3,8 +3,6 @@ import {
   processEnrichMessage,
   type EnrichMessageBody,
 } from "@caseloop/core/enrich/consumer";
-import { processPatrolMessage } from "@caseloop/core/patrol/consumer";
-import { processRegressionMessage } from "@caseloop/core/regression/consumer";
 import {
   actionServices,
   type ActionServices,
@@ -13,8 +11,7 @@ import { buildServices } from "./adapters/cloudflare/services";
 import type {
   AttributionQueueMessage,
   Env,
-  PatrolQueueMessage,
-  RegressionQueueMessage,
+  IngestQueueMessage,
 } from "./env";
 
 /**
@@ -51,18 +48,15 @@ export async function handleQueue(
     return;
   }
 
-  if (batch.queue === "case-patrol") {
-    for (const message of batch.messages) {
-      try {
-        await processPatrolMessage(
-          { db, services, fetchFn },
-          message.body as PatrolQueueMessage,
-        );
-        message.ack();
-      } catch (error) {
-        console.error("patrol: message processing failed", error);
-        message.retry();
-      }
+  if (batch.queue === "case-ingest") {
+    // Batch 2 wires the L1/L2 ingest consumer. Until then an ingest message is
+    // acknowledged so the webhook path can retry synchronously.
+    const ingest = batch.messages as Message<IngestQueueMessage>[];
+    for (const message of ingest) {
+      console.warn(
+        `ingest: no consumer registered yet (tenant ${message.body.tenantId})`,
+      );
+      message.ack();
     }
     return;
   }
@@ -77,22 +71,6 @@ export async function handleQueue(
         message.ack();
       } catch (error) {
         console.error("attribution: message processing failed", error);
-        message.retry();
-      }
-    }
-    return;
-  }
-
-  if (batch.queue === "case-regression") {
-    for (const message of batch.messages) {
-      try {
-        await processRegressionMessage(
-          { db, services, fetchFn },
-          message.body as RegressionQueueMessage,
-        );
-        message.ack();
-      } catch (error) {
-        console.error("regression: message processing failed", error);
         message.retry();
       }
     }

@@ -15,11 +15,17 @@ const CASE_STATUSES = [
   "triaged",
   "attributed",
   "fixing",
-  "pending_regression",
+  "verified",
   "closed",
   "reopened",
 ] as const;
-const CASE_SOURCES = ["manual", "webhook", "patrol"] as const;
+const CASE_SOURCES = [
+  "manual",
+  "queryjudge",
+  "online_signal",
+  "feedback",
+  "csv_import",
+] as const;
 const CASE_SEVERITIES = ["low", "medium", "high", "critical"] as const;
 
 type CaseStatus = (typeof CASE_STATUSES)[number];
@@ -83,7 +89,7 @@ const statusTone: Record<CaseStatus, "accent" | "success" | "warning" | "danger"
   triaged: "warning",
   attributed: "warning",
   fixing: "accent",
-  pending_regression: "warning",
+  verified: "success",
   closed: "success",
   reopened: "danger",
 };

@@ -66,7 +66,7 @@ describe("POST /api/demo/reset", () => {
     await expect(
       processAttributionMessage(
         { db, services: {}, fetchFn: fetch },
-        { caseId: "demo-case-deleted", tenantId: "demo-tenant" },
+        { kind: "case", caseId: "demo-case-deleted", tenantId: "demo-tenant" },
       ),
     ).resolves.toBeUndefined();
     expect(await db.select().from(attributionRuns)).toHaveLength(0);

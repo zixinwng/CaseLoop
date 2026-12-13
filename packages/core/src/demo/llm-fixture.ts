@@ -64,23 +64,6 @@ export function demoLlmContent(messages: DemoLlmMessage[]): string {
   const user = [...messages].reverse().find((message) => message.role === "user");
   const payload = user === undefined ? undefined : fencedJson(user.content);
 
-  if (system.includes("巡检助手") && system.includes("相关性")) {
-    const items = record(payload).items;
-    const count = Array.isArray(items) ? items.length : 4;
-    const query = queryOf(payload);
-    const scores =
-      query.includes("儿童保温杯")
-        ? Array.from({ length: count }, (_, index) => (index % 2 === 0 ? 0 : 1))
-        : Array.from({ length: count }, () => 3);
-    return JSON.stringify({ scores });
-  }
-
-  if (system.includes("异常描述")) {
-    return JSON.stringify({
-      description: "演示：查询结果与类目意图不一致，存在零结果或低相关。",
-    });
-  }
-
   if (system.includes("badcase 归因助手")) {
     const query = queryOf(payload);
     const category = attributionCategory(query);
@@ -92,18 +75,6 @@ export function demoLlmContent(messages: DemoLlmMessage[]): string {
           ? "索引或召回策略没有覆盖该查询的核心商品，需要检查类目和过滤条件。"
           : "该查询的类目意图与结果排序不一致，需要检查同义词、属性与排序权重。",
       evidenceRefs: ["latest_snapshot", "snapshot_diff", "query_features"],
-    });
-  }
-
-  if (system.includes("回归验证助手")) {
-    const query = queryOf(payload);
-    const passed = !query.includes("仍异常");
-    return JSON.stringify({
-      passed,
-      confidence: passed ? 80 : 72,
-      reasoning: passed
-        ? "演示：候选结果已恢复查询意图，判定为通过。"
-        : "演示：候选结果仍与查询意图不符，判定为未通过。",
     });
   }
 

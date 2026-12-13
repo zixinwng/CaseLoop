@@ -35,9 +35,6 @@ Commands:
   case get <id>
   case create --query <query> [--title <title>] [--description <text>] [--severity <level>] [--source <source>]
   case transition <id> --to <status>
-  patrol run <taskId>
-  regression run <caseId>
-  regression list <caseId>
   export cases [--format csv] [-o <file>] [--status <status>] [--source <source>] [--severity <severity>] [--limit <n>]
 
 Global options:
@@ -326,44 +323,6 @@ async function caseCommand(
   }
 }
 
-async function patrolCommand(
-  args: CliArgs,
-  deps: RunDeps,
-  sub: string | undefined,
-  rest: string[],
-): Promise<number> {
-  if (sub !== "run") {
-    throw new UsageError(`unknown patrol command: ${sub ?? "(none)"}`);
-  }
-  const id = required(rest[0], "task id");
-  const client = apiClient(args, deps);
-  const result = await client.request("patrolTask.run", { id });
-  return printResult(args, deps, result, formatValue);
-}
-
-async function regressionCommand(
-  args: CliArgs,
-  deps: RunDeps,
-  sub: string | undefined,
-  rest: string[],
-): Promise<number> {
-  const caseId = required(rest[0], "case id");
-  const client = apiClient(args, deps);
-
-  switch (sub) {
-    case "run": {
-      const result = await client.request("regression.run", { caseId });
-      return printResult(args, deps, result, formatValue);
-    }
-    case "list": {
-      const result = await client.request("regression.list", { caseId });
-      return printResult(args, deps, result, formatList);
-    }
-    default:
-      throw new UsageError(`unknown regression command: ${sub ?? "(none)"}`);
-  }
-}
-
 async function exportCommand(
   args: CliArgs,
   deps: RunDeps,
@@ -437,10 +396,6 @@ async function dispatch(args: CliArgs, deps: RunDeps): Promise<number> {
       return configCommand(args, deps, sub);
     case "case":
       return caseCommand(args, deps, sub, rest);
-    case "patrol":
-      return patrolCommand(args, deps, sub, rest);
-    case "regression":
-      return regressionCommand(args, deps, sub, rest);
     case "export":
       return exportCommand(args, deps, sub);
     default:

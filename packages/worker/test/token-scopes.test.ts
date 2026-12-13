@@ -114,6 +114,14 @@ describe("scopeAllows", () => {
     expect(scopeAllows(["case.list"], "case.create")).toBe(false);
     expect(scopeAllows([], "case.list")).toBe(false);
   });
+
+  it("maps the cases:ingest contract scope to ingest actions only", () => {
+    expect(scopeAllows(["cases:ingest"], "case.ingest")).toBe(true);
+    expect(scopeAllows(["cases:ingest"], "case.import")).toBe(true);
+    expect(scopeAllows(["cases:ingest"], "case.transition")).toBe(false);
+    expect(scopeAllows(["cases:ingest"], "cluster.merge")).toBe(false);
+    expect(scopeAllows(["case.ingest"], "case.ingest")).toBe(true);
+  });
 });
 
 describe("token scopes", () => {
@@ -183,22 +191,22 @@ describe("token scopes", () => {
     expect(list.find((token) => token.name === "legacy")?.scopes).toEqual(["*"]);
   });
 
-  it("scope ['patrolTask.*'] token: patrolTask.list ok, case.list → 403 token_scope_denied", async () => {
+  it("accepts cases:ingest tokens but keeps case mutations out of scope", async () => {
     const cookie = await registerAndGetCookie();
-    const response = await createToken(cookie, "patrol", ["patrolTask.*"]);
+    const response = await createToken(cookie, "ingest", ["cases:ingest"]);
     expect(response.status).toBe(200);
     const created = (await response.json()) as CreatedToken;
-
-    const listTasks = await action(
-      "patrolTask.list",
-      {},
-      bearer(created.token),
-    );
-    expect(listTasks.status).toBe(200);
 
     const listCases = await action("case.list", {}, bearer(created.token));
     expect(listCases.status).toBe(403);
     expect(await listCases.json()).toEqual({ error: "token_scope_denied" });
+
+    const transition = await action(
+      "case.transition",
+      { id: "missing", to: "triaged" },
+      bearer(created.token),
+    );
+    expect(transition.status).toBe(403);
   });
 });
 
@@ -213,11 +221,8 @@ describe("scope grammar covers the action registry", () => {
 
   it("accepts camelCase namespaces in both prefix and exact forms", () => {
     for (const scope of [
-      "patrolTask.*",
-      "patrolTask.list",
-      "patrolQuery.*",
-      "patrolHit.*",
       "llmProvider.*",
+      "cases:ingest",
       "llmProvider.create",
     ]) {
       expect(SCOPE_PATTERN.test(scope), scope).toBe(true);

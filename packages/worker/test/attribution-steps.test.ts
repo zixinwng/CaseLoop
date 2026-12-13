@@ -110,6 +110,7 @@ async function insertCase(
     id,
     tenantId: tenantA,
     query: "手机壳",
+    queryHash: "a".repeat(64),
     source: "manual",
     status: "triaged",
     severity: "high",
@@ -130,7 +131,7 @@ async function insertSnapshot(input: {
   caseId?: string | null;
   connectorId?: string;
   query?: string;
-  trigger?: "manual" | "enrichment" | "patrol" | "regression";
+  trigger?: "manual" | "enrichment" | "ingest";
   tenantId?: string;
 }): Promise<void> {
   await db.insert(snapshots).values({
@@ -208,7 +209,7 @@ describe("runEvidenceSteps", () => {
   it("produces evidence for all four evidence steps in order", async () => {
     const caseRow = await insertCase({
       query: "手机壳",
-      source: "webhook",
+      source: "feedback",
       severity: "high",
       recurrenceCount: 3,
     });
@@ -310,7 +311,7 @@ describe("runEvidenceSteps", () => {
     expect(history).toMatchObject({
       status: "triaged",
       severity: "high",
-      source: "webhook",
+      source: "feedback",
       recurrenceCount: 3,
       eventCount: 2,
     });
@@ -381,7 +382,7 @@ describe("runEvidenceSteps", () => {
     });
   });
 
-  it("includes case-less patrol snapshots for the same tenant and query only", async () => {
+  it("uses only this case's snapshots and ignores case-less ingest snapshots", async () => {
     const caseRow = await insertCase({ query: "手机壳" });
     await insertCase({ id: "case-other", query: "手机壳" });
 
@@ -391,15 +392,13 @@ describe("runEvidenceSteps", () => {
       caseId: caseRow.id,
       items: normalizedItems([{ id: "a", category: "手机" }]),
     });
-    // The patrol drift signal: case-less, same tenant/query, trigger patrol.
+    // Case-less ingest snapshots are external context, never case evidence.
     await insertSnapshot({
-      id: "snap-patrol",
+      id: "snap-caseless",
       at: baseMs + 2_000,
       items: normalizedItems([{ id: "b", category: "手机" }]),
-      trigger: "patrol",
+      trigger: "ingest",
     });
-    // Excluded: another case's snapshot, a different query, a non-patrol
-    // case-less snapshot, and a foreign tenant's patrol snapshot.
     await insertSnapshot({
       id: "snap-other-case",
       at: baseMs + 3_000,
@@ -407,24 +406,11 @@ describe("runEvidenceSteps", () => {
       items: normalizedItems([{ id: "z" }]),
     });
     await insertSnapshot({
-      id: "snap-other-query",
-      at: baseMs + 4_000,
-      query: "手表",
-      items: normalizedItems([{ id: "q" }]),
-      trigger: "patrol",
-    });
-    await insertSnapshot({
-      id: "snap-manual-caseless",
-      at: baseMs + 5_000,
-      items: normalizedItems([{ id: "m" }]),
-      trigger: "manual",
-    });
-    await insertSnapshot({
       id: "snap-foreign",
       at: baseMs + 6_000,
       tenantId: tenantB,
       items: normalizedItems([{ id: "f" }]),
-      trigger: "patrol",
+      trigger: "ingest",
     });
 
     const results = await runEvidenceSteps(db, tenantA, caseRow, STEPS);
@@ -433,21 +419,14 @@ describe("runEvidenceSteps", () => {
       .evidence as LatestEvidenceGroup[];
     expect(latest).toHaveLength(1);
     expect(latest[0]).toMatchObject({
-      snapshotId: "snap-patrol",
+      snapshotId: "snap-case",
       connectorId: "conn-a",
       query: "手机壳",
     });
-    expect(latest[0]?.items.map((item) => item.item_id)).toEqual(["b"]);
+    expect(latest[0]?.items.map((item) => item.item_id)).toEqual(["a"]);
 
-    const diff = stepOf(results, "snapshot_diff")
-      .evidence as DiffEvidenceGroup[];
-    expect(diff).toHaveLength(1);
-    expect(diff[0]).toMatchObject({
-      snapshotId: "snap-patrol",
-      previousSnapshotId: "snap-case",
-      added: ["b"],
-      removed: ["a"],
-    });
+    const diff = stepOf(results, "snapshot_diff");
+    expect(diff.status).toBe("skipped");
   });
 
   it("keeps diffs within their (connector, query) group", async () => {

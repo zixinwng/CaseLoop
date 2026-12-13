@@ -60,11 +60,11 @@ function run(
 }
 
 function fakeAttributionQueue(
-  sent: { caseId: string; tenantId: string }[],
+  sent: { kind: string; caseId: string; tenantId: string }[],
   fail = false,
 ): NonNullable<Env["CASE_ATTRIBUTION"]> {
   return {
-    send: async (body: { caseId: string; tenantId: string }) => {
+    send: async (body: { kind: string; caseId: string; tenantId: string }) => {
       if (fail) throw new Error("queue unavailable");
       sent.push(body);
     },
@@ -250,7 +250,7 @@ describe("case.submitAttribution", () => {
       "triaged",
       "attributed",
       "fixing",
-      "pending_regression",
+      "verified",
       "closed",
     ] as const) {
       await transition(actor, created.id, to);
@@ -496,7 +496,7 @@ describe("case.rejectAttribution", () => {
     });
     await confirmAttribution(actor, created.id);
 
-    const sent: { caseId: string; tenantId: string }[] = [];
+    const sent: { kind: string; caseId: string; tenantId: string }[] = [];
     const rejected = await rejectAttribution(actor, created.id, "回滚后仍复现", {
       CASE_ATTRIBUTION: fakeAttributionQueue(sent),
     });
@@ -573,7 +573,7 @@ describe("attribution.run", () => {
     const created = await createCase(actor, { query: "run attribution" });
     await transition(actor, created.id, "triaged");
 
-    const sent: { caseId: string; tenantId: string }[] = [];
+    const sent: { kind: string; caseId: string; tenantId: string }[] = [];
     const result = await run(
       actor,
       "attribution.run",
@@ -582,7 +582,7 @@ describe("attribution.run", () => {
     );
     expect(result).toEqual({ enqueued: true });
     expect(sent).toEqual([
-      { caseId: created.id, tenantId: actorTenant },
+      { kind: "case", caseId: created.id, tenantId: actorTenant },
     ]);
 
     const audit = await db
@@ -596,7 +596,7 @@ describe("attribution.run", () => {
   it("rejects non-triaged cases with 400 invalid_params", async () => {
     const actor = makeActor(actorTenant);
     const created = await createCase(actor, { query: "not triaged run" });
-    const sent: { caseId: string; tenantId: string }[] = [];
+    const sent: { kind: string; caseId: string; tenantId: string }[] = [];
 
     await expect(
       run(
@@ -765,7 +765,7 @@ describe("case.transition triage hook", () => {
   it("enqueues attribution on new → triaged", async () => {
     const actor = makeActor(actorTenant);
     const created = await createCase(actor, { query: "new to triaged" });
-    const sent: { caseId: string; tenantId: string }[] = [];
+    const sent: { kind: string; caseId: string; tenantId: string }[] = [];
 
     const triaged = await transition(actor, created.id, "triaged", {
       CASE_ATTRIBUTION: fakeAttributionQueue(sent),
@@ -773,7 +773,7 @@ describe("case.transition triage hook", () => {
     expect(triaged.status).toBe("triaged");
     expect(triaged.currentAttributionId).toBeNull();
     expect(sent).toEqual([
-      { caseId: created.id, tenantId: actorTenant },
+      { kind: "case", caseId: created.id, tenantId: actorTenant },
     ]);
   });
 
@@ -788,11 +788,11 @@ describe("case.transition triage hook", () => {
     });
     await confirmAttribution(actor, created.id);
     await transition(actor, created.id, "fixing");
-    await transition(actor, created.id, "pending_regression");
+    await transition(actor, created.id, "verified");
     await transition(actor, created.id, "closed");
     await transition(actor, created.id, "reopened");
 
-    const sent: { caseId: string; tenantId: string }[] = [];
+    const sent: { kind: string; caseId: string; tenantId: string }[] = [];
     const triaged = await transition(actor, created.id, "triaged", {
       CASE_ATTRIBUTION: fakeAttributionQueue(sent),
     });
@@ -801,7 +801,7 @@ describe("case.transition triage hook", () => {
       currentAttributionId: null,
     });
     expect(sent).toEqual([
-      { caseId: created.id, tenantId: actorTenant },
+      { kind: "case", caseId: created.id, tenantId: actorTenant },
     ]);
 
     const [stored] = await db

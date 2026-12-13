@@ -105,6 +105,7 @@ async function insertCase(
     id,
     tenantId,
     query: "蓝牙耳机",
+    queryHash: "a".repeat(64),
     description: "结果数量骤降",
     source: "manual",
     status: "triaged",
@@ -222,6 +223,7 @@ describe("attribution consumer", () => {
     });
 
     await processAttributionMessage(await deps(fetchFn), {
+      kind: "case",
       caseId,
       tenantId,
     });
@@ -323,6 +325,7 @@ describe("attribution consumer", () => {
     });
 
     await processAttributionMessage(await deps(fetchFn), {
+      kind: "case",
       caseId,
       tenantId,
     });
@@ -340,6 +343,7 @@ describe("attribution consumer", () => {
 
     const { fetchFn, urls } = stubFetch(() => chatResponse(proposal()));
     await processAttributionMessage(await deps(fetchFn), {
+      kind: "case",
       caseId,
       tenantId,
     });
@@ -361,6 +365,7 @@ describe("attribution consumer", () => {
     });
 
     await processAttributionMessage(await deps(fetchFn), {
+      kind: "case",
       caseId,
       tenantId,
     });
@@ -390,10 +395,11 @@ describe("attribution consumer", () => {
   it("fails the run with llm_not_configured when the attribution provider is missing", async () => {
     const caseId = await insertCase();
     // Another purpose must not satisfy the attribution lookup.
-    await createLlmProvider("patrol");
+    await createLlmProvider("embedding");
 
     const { fetchFn, urls } = stubFetch(() => chatResponse(proposal()));
     await processAttributionMessage(await deps(fetchFn), {
+      kind: "case",
       caseId,
       tenantId,
     });
@@ -422,6 +428,7 @@ describe("attribution consumer", () => {
       chatResponse(proposal({ category: "不存在的类目" })),
     );
     await processAttributionMessage(await deps(fetchFn), {
+      kind: "case",
       caseId,
       tenantId,
     });
@@ -466,6 +473,7 @@ describe("attribution consumer", () => {
 
     await expect(
       processAttributionMessage(await deps(fetchFn, flakyDb), {
+        kind: "case",
         caseId,
         tenantId,
       }),
@@ -493,6 +501,7 @@ describe("attribution consumer", () => {
 
     const { fetchFn, urls } = stubFetch(() => chatResponse(proposal()));
     await processAttributionMessage(await deps(fetchFn), {
+      kind: "case",
       caseId,
       tenantId,
     });
@@ -536,7 +545,7 @@ describe("handleQueue attribution routing", () => {
 
   it("dispatches case-attribution messages and acks business failures", async () => {
     const caseId = await insertCase();
-    const body: AttributionQueueMessage = { caseId, tenantId };
+    const body: AttributionQueueMessage = { kind: "case", caseId, tenantId };
 
     const acked: unknown[] = [];
     const retried: unknown[] = [];
@@ -571,7 +580,7 @@ describe("handleQueue attribution routing", () => {
 
   it("acks every message on an unknown queue without touching attribution", async () => {
     const caseId = await insertCase();
-    const body: AttributionQueueMessage = { caseId, tenantId };
+    const body: AttributionQueueMessage = { kind: "case", caseId, tenantId };
 
     const acked: unknown[] = [];
     const retried: unknown[] = [];

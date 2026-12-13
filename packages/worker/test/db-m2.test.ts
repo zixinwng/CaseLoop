@@ -32,6 +32,7 @@ describe("m2 schema", () => {
       id,
       tenantId: crypto.randomUUID(),
       query: "defaults query",
+      queryHash: "a".repeat(64),
       source: "manual",
     });
 

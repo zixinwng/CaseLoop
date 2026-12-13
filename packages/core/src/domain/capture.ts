@@ -26,12 +26,7 @@ export const RAW_JSON_CAP_BYTES = 262_144;
 
 const SNAPSHOT_FETCH_SIZE = 20;
 
-export const SNAPSHOT_TRIGGERS = [
-  "manual",
-  "enrichment",
-  "patrol",
-  "regression",
-] as const;
+export const SNAPSHOT_TRIGGERS = ["enrichment", "manual", "ingest"] as const;
 
 export type SnapshotTrigger = (typeof SNAPSHOT_TRIGGERS)[number];
 

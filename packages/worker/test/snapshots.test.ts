@@ -327,6 +327,7 @@ describe("snapshot actions", () => {
       id: "case-retention",
       tenantId: tenant,
       query: "retention query",
+      queryHash: "a".repeat(64),
       source: "manual",
       createdAt: new Date(baseMs),
       updatedAt: new Date(baseMs),

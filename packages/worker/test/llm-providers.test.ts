@@ -29,7 +29,7 @@ const tenantB = "tenant-llm-b";
 interface LlmProviderDto {
   id: string;
   name: string;
-  purpose: "patrol" | "attribution" | "description" | "regression";
+  purpose: "attribution" | "embedding" | "clustering";
   type: "openai_compat" | "workers_ai";
   baseUrl: string | null;
   model: string;
@@ -76,7 +76,7 @@ function run(
 function createInput(overrides: Record<string, unknown> = {}) {
   return {
     name: "Patrol judge",
-    purpose: "patrol",
+    purpose: "attribution",
     type: "openai_compat",
     baseUrl: "https://api.example.com/v1",
     model: "gpt-4o-mini",
@@ -142,13 +142,13 @@ beforeEach(async () => {
 });
 
 describe("llm provider actions", () => {
-  it("accepts the regression purpose and resolves it by purpose", async () => {
+  it("accepts the clustering purpose and resolves it by purpose", async () => {
     const created = await createProvider(makeActor(tenantA), {
-      purpose: "regression",
+      purpose: "clustering",
     });
 
-    expect(created.purpose).toBe("regression");
-    const selected = await findLlmProvider(db, tenantA, "regression");
+    expect(created.purpose).toBe("clustering");
+    const selected = await findLlmProvider(db, tenantA, "clustering");
     expect(selected?.id).toBe(created.id);
   });
 
@@ -157,7 +157,7 @@ describe("llm provider actions", () => {
 
     expect(created).toMatchObject({
       name: "Patrol judge",
-      purpose: "patrol",
+      purpose: "attribution",
       type: "openai_compat",
       baseUrl: "https://api.example.com/v1",
       model: "gpt-4o-mini",
@@ -484,7 +484,7 @@ describe("llm provider actions", () => {
         id: "provider-b",
         tenantId: tenantA,
         name: "Later id",
-        purpose: "patrol",
+        purpose: "attribution",
         type: "workers_ai",
         model: "model-b",
         enabled: true,
@@ -495,7 +495,7 @@ describe("llm provider actions", () => {
         id: "provider-a",
         tenantId: tenantA,
         name: "Earlier id",
-        purpose: "patrol",
+        purpose: "attribution",
         type: "workers_ai",
         model: "model-a",
         enabled: true,
@@ -506,7 +506,7 @@ describe("llm provider actions", () => {
         id: "provider-disabled",
         tenantId: tenantA,
         name: "Disabled",
-        purpose: "patrol",
+        purpose: "attribution",
         type: "workers_ai",
         model: "model-disabled",
         enabled: false,
@@ -517,7 +517,7 @@ describe("llm provider actions", () => {
         id: "provider-attribution",
         tenantId: tenantA,
         name: "Other purpose",
-        purpose: "attribution",
+        purpose: "embedding",
         type: "workers_ai",
         model: "model-attribution",
         enabled: true,
@@ -526,13 +526,13 @@ describe("llm provider actions", () => {
       },
     ]);
 
-    const selected = await findLlmProvider(db, tenantA, "patrol");
+    const selected = await findLlmProvider(db, tenantA, "attribution");
     expect(selected?.id).toBe("provider-a");
 
     // An earlier disabled provider never wins, and a foreign tenant sees none.
-    expect(await findLlmProvider(db, tenantB, "patrol")).toBeUndefined();
+    expect(await findLlmProvider(db, tenantB, "attribution")).toBeUndefined();
     const attribution = await findLlmProvider(db, tenantA, "attribution");
-    expect(attribution?.id).toBe("provider-attribution");
+    expect(attribution?.id).toBe("provider-a");
   });
 
   it("delete removes the row and audits the input id", async () => {

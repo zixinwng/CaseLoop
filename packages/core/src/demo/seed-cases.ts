@@ -10,7 +10,7 @@ import {
   attributionRuns,
   caseEvents,
   cases,
-  regressionRuns,
+  problemClusters,
   snapshots,
   type AttributionCategory,
   type CaseStatus,
@@ -25,14 +25,14 @@ import {
   DEMO_ADMIN_USER_ID,
   DEMO_CONNECTOR_ID,
   DEMO_MEMBER_USER_ID,
-  DEMO_PATROL_TASK_CORE_ID,
   DEMO_PLAYBOOK_ID,
   DEMO_TENANT_ID,
 } from "./constants";
+import { computeQueryHash } from "../domain/query-hash";
 import type { DemoSeedDeps } from "./seed-base";
 
 type StatementBuilder = (tx: DrizzleDb) => DatabaseBatch;
-type SnapshotTrigger = "enrichment" | "patrol" | "manual" | "regression";
+type SnapshotTrigger = "enrichment" | "manual" | "ingest";
 
 interface DemoAttributionSpec {
   id: string;
@@ -174,13 +174,13 @@ const TRANSITION_CHAINS: Record<CaseStatus, CaseStatus[]> = {
   triaged: ["triaged"],
   attributed: ["triaged", "attributed"],
   fixing: ["triaged", "attributed", "fixing"],
-  pending_regression: ["triaged", "attributed", "fixing", "pending_regression"],
-  closed: ["triaged", "attributed", "fixing", "pending_regression", "closed"],
+  verified: ["triaged", "attributed", "fixing", "verified"],
+  closed: ["triaged", "attributed", "fixing", "verified", "closed"],
   reopened: [
     "triaged",
     "attributed",
     "fixing",
-    "pending_regression",
+    "verified",
     "closed",
     "reopened",
   ],
@@ -194,34 +194,19 @@ interface PlannedTransition {
 }
 
 /**
- * One clock per case. Default transitions run at +2h, +3h, ... from creation;
- * the two auto-return stories (#7 failed, #11 error) add a
- * pending_regression -> fixing bounce; #1's reopen is recent so its recurrence
- * hit can precede it.
+ * One clock per case. Transitions run at +2h, +3h, ... from creation; #1's
+ * reopen is recent so its recurrence hit can precede it.
  */
 function transitionPlan(spec: DemoCaseSpec): PlannedTransition[] {
   const base = caseBaseTime(spec);
   const now = Date.now();
   const chain = [...TRANSITION_CHAINS[spec.status]];
-  if (spec.id === "demo-case-07" || spec.id === "demo-case-11") {
-    chain.push("pending_regression", "fixing");
-  }
 
   const plan: PlannedTransition[] = [];
   let from: CaseStatus | null = "new";
   let offset = 2;
   for (const to of chain) {
-    let at = addHours(base, offset);
-    if (to === "closed") {
-      const pending = plan.find((transition) => transition.to === "pending_regression");
-      if (pending !== undefined) at = addHours(pending.at, 2);
-    }
-    if (to === "fixing") {
-      const pending = plan.find(
-        (transition) => transition.to === "pending_regression",
-      );
-      if (pending !== undefined) at = addHours(pending.at, 3);
-    }
+    const at = addHours(base, offset);
     plan.push({ from, to, at, reason: `demo ${from ?? "created"} -> ${to}` });
     from = to;
     offset += 1;
@@ -287,9 +272,11 @@ function actorFor(spec: DemoCaseSpec): {
   switch (spec.source) {
     case "manual":
       return { actorType: "user", actorId: DEMO_MEMBER_USER_ID };
-    case "webhook":
-      return { actorType: "token", actorId: "demo-webhook-token" };
-    case "patrol":
+    case "feedback":
+    case "csv_import":
+    case "queryjudge":
+      return { actorType: "token", actorId: `demo-${spec.source}-token` };
+    case "online_signal":
       return { actorType: "system", actorId: null };
   }
 }
@@ -328,11 +315,11 @@ function snapshotPlan(spec: DemoCaseSpec): {
   switch (spec.id) {
     case "demo-case-01":
       return [
-        { items: [], trigger: "patrol" },
+        { items: [], trigger: "ingest" },
         { items: normalize(demoResultsFor("无线蓝牙耳机")), trigger: "manual" },
         {
           items: normalize(demoResultsFor("无线蓝牙耳机")),
-          trigger: "patrol",
+          trigger: "ingest",
           at: new Date(Date.now() - 2 * 3_600_000 - 30 * 60_000),
         },
       ];
@@ -351,8 +338,8 @@ function snapshotPlan(spec: DemoCaseSpec): {
       ];
     case "demo-case-05":
       return [
-        { items: normalize(first), trigger: "patrol" },
-        { items: normalize([...first].reverse()), trigger: "regression" },
+        { items: normalize(first), trigger: "ingest" },
+        { items: normalize([...first].reverse()), trigger: "ingest" },
       ];
     case "demo-case-06":
       return [
@@ -361,16 +348,16 @@ function snapshotPlan(spec: DemoCaseSpec): {
       ];
     case "demo-case-07":
       return [
-        { items: normalize(first), trigger: "patrol" },
+        { items: normalize(first), trigger: "ingest" },
         {
           items: normalize([...first.slice(2), ...first.slice(0, 2)]),
-          trigger: "regression",
+          trigger: "ingest",
         },
       ];
     case "demo-case-11":
       return [
         { items: normalize(first), trigger: "enrichment" },
-        { items: normalize(first.slice(0, 4)), trigger: "regression" },
+        { items: normalize(first.slice(0, 4)), trigger: "ingest" },
       ];
     case "demo-case-12":
       return [
@@ -397,17 +384,60 @@ export async function seedDemoCases(
 
   await db.unitOfWork((tx) => [
     tx.delete(attributionRuns).where(eq(attributionRuns.tenantId, DEMO_TENANT_ID)),
-    tx.delete(regressionRuns).where(eq(regressionRuns.tenantId, DEMO_TENANT_ID)),
     tx.delete(attributions).where(inArray(attributions.caseId, demoTenantCaseIds)),
     tx.delete(caseEvents).where(inArray(caseEvents.caseId, demoTenantCaseIds)),
     tx.delete(snapshots).where(eq(snapshots.tenantId, DEMO_TENANT_ID)),
     tx.delete(cases).where(eq(cases.tenantId, DEMO_TENANT_ID)),
+    tx.delete(problemClusters).where(
+      eq(problemClusters.tenantId, DEMO_TENANT_ID),
+    ),
   ]);
+
+  const queryHashes = new Map(
+    await Promise.all(
+      DEMO_CASES.map(
+        async (spec) => [spec.id, await computeQueryHash(spec.query)] as const,
+      ),
+    ),
+  );
+
+  const demoClusters = [
+    {
+      id: "demo-cluster-01",
+      clusterKey: "ck_demo_recall_earphone",
+      title: "核心词索引切换导致零结果与类目混召",
+      status: "attributed" as const,
+      signalBucket: "low_relevance" as const,
+      rootCauseCategory: "recall" as const,
+      rootCauseSummary: "核心词索引未回流，相关类目召回缺失。",
+      confidence: 82,
+      affectedPv: 1240,
+      caseCount: 2,
+    },
+    {
+      id: "demo-cluster-02",
+      clusterKey: "ck_demo_sort_attribute",
+      title: "属性与排序权重导致规格错配",
+      status: "fixing" as const,
+      signalBucket: "low_relevance" as const,
+      rootCauseCategory: "ranking" as const,
+      rootCauseSummary: "容量与类目属性未参与排序，规格错配。",
+      confidence: 74,
+      affectedPv: 860,
+      caseCount: 2,
+    },
+  ];
+  const clusterMembers: Record<string, string> = {
+    "demo-case-01": "demo-cluster-01",
+    "demo-case-07": "demo-cluster-01",
+    "demo-case-02": "demo-cluster-02",
+    "demo-case-08": "demo-cluster-02",
+  };
 
   const snapshotBuilders: StatementBuilder[] = [];
   const eventBuilders: StatementBuilder[] = [];
   const caseBuilders: StatementBuilder[] = [];
-  const regressionBuilders: StatementBuilder[] = [];
+  const clusterBuilders: StatementBuilder[] = [];
   const attributionRunBuilders: StatementBuilder[] = [];
 
   const snapshotIdFor = (caseId: string, index: number) =>
@@ -572,117 +602,6 @@ export async function seedDemoCases(
     touch(attr.caseId, at);
   }
 
-  const regressionSpecs = [
-    {
-      id: "demo-reg-01",
-      caseId: "demo-case-01",
-      status: "passed" as const,
-      method: "rule_replay" as const,
-      verdict: { passed: true, confidence: 82, reasoning: "零结果已恢复，核心商品回到前六位。" },
-      reason: null,
-      qj: false,
-      ageHours: 240,
-    },
-    {
-      id: "demo-reg-02",
-      caseId: "demo-case-05",
-      status: "passed" as const,
-      method: "rule_replay" as const,
-      verdict: { passed: true, confidence: 86, reasoning: "大包装猫粮已回到前三。" },
-      reason: null,
-      qj: true,
-      ageHours: 60,
-    },
-    {
-      id: "demo-reg-03",
-      caseId: "demo-case-06",
-      status: "passed" as const,
-      method: "rule_replay" as const,
-      verdict: { passed: true, confidence: 84, reasoning: "匹数属性补齐后召回恢复。" },
-      reason: null,
-      qj: false,
-      ageHours: 300,
-    },
-    {
-      id: "demo-reg-04",
-      caseId: "demo-case-07",
-      status: "failed" as const,
-      method: "llm_diff" as const,
-      verdict: { passed: false, confidence: 74, reasoning: "候选结果仍缺少核心帐篷商品。" },
-      reason: null,
-      qj: false,
-      ageHours: 96,
-    },
-    {
-      id: "demo-reg-05",
-      caseId: "demo-case-11",
-      status: "error" as const,
-      method: "llm_diff" as const,
-      verdict: null,
-      reason: "connector timeout",
-      qj: false,
-      ageHours: 72,
-    },
-  ];
-
-  for (const run of regressionSpecs) {
-    const snapshotsForCase = snapshotsFor(run.caseId);
-    const plan = transitionPlans.get(run.caseId) ?? [];
-    const pendingAt = plan.find(
-      (transition) => transition.to === "pending_regression",
-    )?.at;
-    const startedAt = pendingAt
-      ? addHours(pendingAt, 1)
-      : new Date(Date.now() - 24 * 3_600_000);
-    const finishedAt =
-      run.status === "error" ? startedAt : addMinutes(startedAt, 8);
-    touch(run.caseId, finishedAt);
-    regressionBuilders.push((tx) =>
-      tx.insert(regressionRuns).values({
-        id: run.id,
-        tenantId: DEMO_TENANT_ID,
-        caseId: run.caseId,
-        status: run.status,
-        verdictMethod: run.method,
-        baselineSnapshotId: snapshotsForCase[0] ?? null,
-        candidateSnapshotId: snapshotsForCase[1] ?? null,
-        verdict: run.verdict === null ? null : JSON.stringify(run.verdict),
-        reason: run.reason,
-        qjRoundId: run.qj ? "qj-demo-round-1" : null,
-        qjStatus: run.qj ? "done" : null,
-        qjMetrics: run.qj
-          ? JSON.stringify({
-              overall: {
-                ndcg: { "10": 0.82 },
-                precision: { "10": 0.75 },
-                mrr: { "10": 0.68 },
-              },
-            })
-          : null,
-        startedAt,
-        finishedAt,
-        createdAt: startedAt,
-      }),
-    );
-    eventBuilders.push((tx) =>
-      tx.insert(caseEvents).values({
-        id: `demo-evt-${run.id}`,
-        caseId: run.caseId,
-        actorType: "system",
-        actorId: null,
-        kind: "evidence",
-        fromStatus: null,
-        toStatus: null,
-        payload: JSON.stringify({
-          type: `regression_${run.status}`,
-          runId: run.id,
-          method: run.method,
-        }),
-        createdAt: addMinutes(finishedAt, 2),
-      }),
-    );
-  }
-
   const attributionRunSpecs = [
     { id: "demo-arun-01", caseId: "demo-case-01", status: "completed" as const, attr: "demo-attr-01", ageHours: 250 },
     { id: "demo-arun-02", caseId: "demo-case-03", status: "completed" as const, attr: "demo-attr-10", ageHours: 20 },
@@ -745,7 +664,7 @@ export async function seedDemoCases(
       caseId: "demo-case-05",
       text: "修复已上线，等待明天巡检回归确认。",
       at: addHours(
-        lastTransitionAt("demo-case-05", "pending_regression") ??
+        lastTransitionAt("demo-case-05", "verified") ??
           caseBaseTime(DEMO_CASES[4]),
         2,
       ),
@@ -794,13 +713,15 @@ export async function seedDemoCases(
         id: spec.id,
         tenantId: DEMO_TENANT_ID,
         query: spec.query,
+        queryHash: queryHashes.get(spec.id) ?? "",
         title: spec.title,
         description: spec.description,
         source: spec.source,
         status: spec.status,
         severity: spec.severity,
+        clusterId: clusterMembers[spec.id] ?? null,
         assigneeId:
-          spec.status === "fixing" || spec.status === "pending_regression"
+          spec.status === "fixing" || spec.status === "verified"
             ? DEMO_MEMBER_USER_ID
             : null,
         currentAttributionId: current ?? null,
@@ -813,6 +734,27 @@ export async function seedDemoCases(
     );
   }
 
+  for (const cluster of demoClusters) {
+    clusterBuilders.push((tx) =>
+      tx.insert(problemClusters).values({
+        id: cluster.id,
+        tenantId: DEMO_TENANT_ID,
+        clusterKey: cluster.clusterKey,
+        title: cluster.title,
+        status: cluster.status,
+        signalBucket: cluster.signalBucket,
+        rootCauseCategory: cluster.rootCauseCategory,
+        rootCauseSummary: cluster.rootCauseSummary,
+        confidence: cluster.confidence,
+        affectedPv: cluster.affectedPv,
+        caseCount: cluster.caseCount,
+        createdAt: new Date(Date.now() - 6 * 24 * 3_600_000),
+        updatedAt: new Date(Date.now() - 3_600_000),
+      }),
+    );
+  }
+
+  await runBatches(db, clusterBuilders);
   await runBatches(db, caseBuilders);
   await runBatches(db, eventBuilders);
   await runBatches(
@@ -839,12 +781,5 @@ export async function seedDemoCases(
     ),
   );
   await runBatches(db, snapshotBuilders);
-  await runBatches(db, regressionBuilders);
   await runBatches(db, attributionRunBuilders);
-}
-
-/** Snapshot ids for a case, ordered by creation; used by regression seeds. */
-function snapshotsFor(caseId: string): string[] {
-  const number = caseId.slice("demo-case-".length);
-  return [`demo-snap-${number}-1`, `demo-snap-${number}-2`];
 }

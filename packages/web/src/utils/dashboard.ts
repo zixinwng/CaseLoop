@@ -3,13 +3,18 @@ export type CaseStatus =
   | "triaged"
   | "attributed"
   | "fixing"
-  | "pending_regression"
+  | "verified"
   | "closed"
   | "reopened";
 
 export type CaseSeverity = "low" | "medium" | "high" | "critical";
 
-export type CaseSource = "manual" | "webhook" | "patrol";
+export type CaseSource =
+  | "manual"
+  | "queryjudge"
+  | "online_signal"
+  | "feedback"
+  | "csv_import";
 
 export interface CaseSummary {
   total: number;

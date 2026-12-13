@@ -3,28 +3,72 @@ export type CaseStatus =
   | "triaged"
   | "attributed"
   | "fixing"
-  | "pending_regression"
+  | "verified"
   | "closed"
   | "reopened";
 
+export type CaseSignalType =
+  | "zero_result"
+  | "low_relevance"
+  | "low_ctr"
+  | "feedback"
+  | "other";
+
 export type CaseSeverity = "low" | "medium" | "high" | "critical";
-export type CaseSource = "manual" | "webhook" | "patrol";
+export type CaseSource =
+  | "manual"
+  | "queryjudge"
+  | "online_signal"
+  | "feedback"
+  | "csv_import";
+export type ClusterStatus =
+  | "open"
+  | "attributed"
+  | "fixing"
+  | "verified"
+  | "closed";
+export type ClusterSignalBucket =
+  | "zero_result"
+  | "low_relevance"
+  | "low_ctr"
+  | "feedback"
+  | "mixed";
+export type ClusterRootCauseCategory =
+  | "tokenization"
+  | "synonym"
+  | "recall"
+  | "ranking"
+  | "data"
+  | "frontend"
+  | "other";
 
 export interface CaseDto {
   id: string;
   query: string;
+  queryHash: string;
   title: string | null;
   description: string | null;
   source: CaseSource;
   status: CaseStatus;
   severity: CaseSeverity;
+  signalType: CaseSignalType;
+  affectedPv: number;
+  occurrenceCount: number;
+  symptomTags: string[];
+  reasons: string[];
   variantId: string | null;
   variantKey: string | null;
   assigneeId: string | null;
   currentAttributionId: string | null;
+  clusterId: string | null;
+  sourceRoundId: string | null;
+  experimentId: string | null;
+  linkedRulesetVersion: string | null;
+  linkedExperimentId: string | null;
   recurrenceCount: number;
   createdAt: string;
   updatedAt: string;
+  allowedTransitions?: CaseStatus[];
   deduped?: true;
 }
 
@@ -32,6 +76,9 @@ export interface CaseListInput {
   status?: CaseStatus;
   source?: CaseSource;
   severity?: CaseSeverity;
+  clusterId?: string;
+  assigneeId?: string;
+  signalType?: CaseSignalType;
   variantId?: string;
   variantKey?: string;
   cursor?: string;
@@ -48,6 +95,11 @@ export interface CaseCreateInput {
   description?: string;
   severity?: CaseSeverity;
   source?: CaseSource;
+  signalType?: CaseSignalType;
+  affectedPv?: number;
+  symptomTags?: string[];
+  reasons?: string[];
+  experimentId?: string;
   variantId?: string;
   variantKey?: string;
 }
@@ -82,7 +134,7 @@ export interface VariantStatusCounts {
   triaged: number;
   attributed: number;
   fixing: number;
-  pending_regression: number;
+  verified: number;
   closed: number;
   reopened: number;
 }
@@ -128,40 +180,111 @@ export interface CaseExportOutput {
   truncated: boolean;
 }
 
-export interface PatrolRunDto {
-  id: string;
-  taskId: string;
-  taskName: string | null;
-  status: "running" | "completed" | "failed";
-  stats: unknown;
-  startedAt: string;
-  finishedAt: string | null;
-  createdAt: string;
+export interface IngestItem {
+  query: string;
+  signal_type?: CaseSignalType;
+  severity?: CaseSeverity;
+  affected_pv?: number;
+  description?: string;
+  symptom_tags?: string[];
+  reasons?: string[];
+  experiment_id?: string;
+  variant_key?: string;
+  ruleset_version?: string;
+  round_id?: string | null;
+  snapshot_items?: { rank: number; item_id: string; title?: string; category?: string }[];
+  metadata?: Record<string, unknown>;
 }
 
-export interface PatrolRunListInput {
-  taskId?: string;
-  status?: PatrolRunDto["status"];
-  cursor?: string;
+export interface IngestInput {
+  source: Exclude<CaseSource, "manual">;
+  batch_id?: string;
+  items: IngestItem[];
+}
+
+export interface IngestOutput {
+  ingested: number;
+  deduplicated: number;
+  cluster_ids: string[];
+  batch_id?: string;
+  duplicate?: boolean;
+}
+
+export interface ImportInput {
+  format?: "csv" | "jsonl";
+  content: string;
+  dry_run?: boolean;
+  skip_invalid?: boolean;
+}
+
+export interface ImportOutput {
+  processed: number;
+  ingested: number;
+  deduplicated: number;
+  skipped: number;
+  issues: { row: number; field?: string; message: string }[];
+  dry_run: boolean;
+}
+
+export interface ClusterRepresentativeQuery {
+  case_id: string;
+  query: string;
+  query_hash: string;
+  affected_pv: number;
+  symptom_tags: string[];
+}
+
+export interface ClusterDto {
+  cluster_id: string;
+  title: string;
+  status: ClusterStatus;
+  signal_bucket: ClusterSignalBucket;
+  root_cause_category: ClusterRootCauseCategory | null;
+  root_cause_summary: string | null;
+  confidence: number | null;
+  affected_pv: number;
+  case_count: number;
+  representative_queries: ClusterRepresentativeQuery[];
+  linked_ruleset_version: string | null;
+  linked_experiment_id: string | null;
+  assignee_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ClusterListInput {
+  status?: string;
+  root_cause_category?: ClusterRootCauseCategory;
+  signal_bucket?: ClusterSignalBucket;
+  source?: CaseSource;
+  assignee_id?: string;
+  q?: string;
   limit?: number;
+  cursor?: string;
 }
 
-export interface PatrolRunListOutput {
-  rows: PatrolRunDto[];
-  nextCursor?: string;
+export interface ClusterListOutput {
+  clusters: ClusterDto[];
+  next_cursor: string | null;
 }
 
-export interface RegressionRunDto {
+export interface DashboardSummary {
+  open_clusters: number;
+  total_affected_pv: number;
+  clusters_by_status: Record<ClusterStatus, number>;
+  root_cause_distribution: Record<ClusterRootCauseCategory, number>;
+  source_distribution: Record<CaseSource, number>;
+  pending_verification: number;
+}
+
+export interface SisterLinkDto {
   id: string;
-  status: "running" | "passed" | "failed" | "error";
-  verdictMethod: "rule_replay" | "llm_diff" | null;
-  verdict: unknown;
-  reason: string | null;
-  qjStatus: "pending" | "done" | "failed" | null;
-  qjMetrics: unknown;
-  startedAt: string;
-  finishedAt: string | null;
-  createdAt: string;
+  type: "queryjudge" | "rulepilot" | "trafficlab";
+  name: string;
+  endpoint: string | null;
+  has_token: boolean;
+  config: Record<string, unknown>;
+  enabled: boolean;
 }
 
 export interface ActionMeta {
@@ -203,15 +326,5 @@ export interface CaseLoopClient {
       input?: CaseStatsByVariantInput,
     ): Promise<CaseStatsByVariantOutput>;
     export(input?: CaseExportInput): Promise<CaseExportOutput>;
-  };
-  patrolTask: {
-    run(input: { id: string }): Promise<{ ok: true; enqueued: boolean }>;
-  };
-  patrolRun: {
-    list(input?: PatrolRunListInput): Promise<PatrolRunListOutput>;
-  };
-  regression: {
-    run(input: { caseId: string }): Promise<unknown>;
-    list(input: { caseId: string }): Promise<RegressionRunDto[]>;
   };
 }

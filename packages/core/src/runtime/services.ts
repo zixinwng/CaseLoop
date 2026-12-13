@@ -2,8 +2,7 @@ import type { Database } from "../db/database";
 import type {
   AttributionQueueMessage,
   EnrichQueueMessage,
-  PatrolQueueMessage,
-  RegressionQueueMessage,
+  IngestQueueMessage,
 } from "../queues";
 
 /** The subset of a KV namespace the session layer needs. */
@@ -23,10 +22,7 @@ export interface PasswordHasher {
   verify(hash: string, password: string): Promise<boolean>;
 }
 
-/**
- * Queue producer port. `delaySeconds` is part of the contract from day one:
- * M6 polls QueryJudge rounds by re-enqueueing delayed messages.
- */
+/** Queue producer port. */
 export interface JobQueue<T> {
   send(body: T, options?: { delaySeconds?: number }): Promise<unknown>;
   sendBatch?(
@@ -43,9 +39,8 @@ export interface AiRunner {
 export interface ActionServices {
   credentialKey?: string;
   enrichQueue?: JobQueue<EnrichQueueMessage>;
-  patrolQueue?: JobQueue<PatrolQueueMessage>;
+  ingestQueue?: JobQueue<IngestQueueMessage>;
   attributionQueue?: JobQueue<AttributionQueueMessage>;
-  regressionQueue?: JobQueue<RegressionQueueMessage>;
   ai?: AiRunner;
 }
 
@@ -69,9 +64,8 @@ export interface CoreServices {
   config: CoreConfig;
   queues: {
     enrich?: JobQueue<EnrichQueueMessage>;
-    patrol?: JobQueue<PatrolQueueMessage>;
+    ingest?: JobQueue<IngestQueueMessage>;
     attribution?: JobQueue<AttributionQueueMessage>;
-    regression?: JobQueue<RegressionQueueMessage>;
   };
   ai?: AiRunner;
   fetchFn?: typeof fetch;
@@ -82,9 +76,8 @@ export function actionServices(services: CoreServices): ActionServices {
   return {
     credentialKey: services.config.credentialKey,
     enrichQueue: services.queues.enrich,
-    patrolQueue: services.queues.patrol,
+    ingestQueue: services.queues.ingest,
     attributionQueue: services.queues.attribution,
-    regressionQueue: services.queues.regression,
     ai: services.ai,
   };
 }

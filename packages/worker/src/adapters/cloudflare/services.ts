@@ -1,8 +1,7 @@
 import type {
   AttributionQueueMessage,
   EnrichQueueMessage,
-  PatrolQueueMessage,
-  RegressionQueueMessage,
+  IngestQueueMessage,
 } from "@caseloop/core/queues";
 import type { ActionEnvironment } from "@caseloop/core/actions/types";
 import type {
@@ -28,12 +27,10 @@ interface BindingRecord {
   CREDENTIAL_KEY?: string;
   enrichQueue?: JobQueue<EnrichQueueMessage>;
   CASE_ENRICH?: JobQueue<EnrichQueueMessage>;
-  patrolQueue?: JobQueue<PatrolQueueMessage>;
-  CASE_PATROL?: JobQueue<PatrolQueueMessage>;
+  ingestQueue?: JobQueue<IngestQueueMessage>;
+  CASE_INGEST?: JobQueue<IngestQueueMessage>;
   attributionQueue?: JobQueue<AttributionQueueMessage>;
   CASE_ATTRIBUTION?: JobQueue<AttributionQueueMessage>;
-  regressionQueue?: JobQueue<RegressionQueueMessage>;
-  CASE_REGRESSION?: JobQueue<RegressionQueueMessage>;
   ai?: AiRunner;
   AI?: AiRunner;
 }
@@ -56,18 +53,13 @@ export function actionServices(
   const enrichQueue = record.enrichQueue ?? record.CASE_ENRICH;
   if (enrichQueue !== undefined) services.enrichQueue = enrichQueue;
 
-  const patrolQueue = record.patrolQueue ?? record.CASE_PATROL;
-  if (patrolQueue !== undefined) services.patrolQueue = patrolQueue;
+  const ingestQueue = record.ingestQueue ?? record.CASE_INGEST;
+  if (ingestQueue !== undefined) services.ingestQueue = ingestQueue;
 
   const attributionQueue =
     record.attributionQueue ?? record.CASE_ATTRIBUTION;
   if (attributionQueue !== undefined) {
     services.attributionQueue = attributionQueue;
-  }
-
-  const regressionQueue = record.regressionQueue ?? record.CASE_REGRESSION;
-  if (regressionQueue !== undefined) {
-    services.regressionQueue = regressionQueue;
   }
 
   const ai = record.ai ?? record.AI;
@@ -92,9 +84,8 @@ export function buildServices(env: Env): CoreServices {
     },
     queues: {
       enrich: env.CASE_ENRICH,
-      patrol: env.CASE_PATROL,
+      ingest: env.CASE_INGEST,
       attribution: env.CASE_ATTRIBUTION,
-      regression: env.CASE_REGRESSION,
     },
     ai: env.AI,
     fetchFn:

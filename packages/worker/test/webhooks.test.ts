@@ -145,7 +145,7 @@ beforeEach(async () => {
 describe("webhook report", () => {
   it("bearer token creates case with source webhook and returns 201", async () => {
     const cookie = await registerAdmin();
-    const created = await createToken(cookie, "webhook");
+    const created = await createToken(cookie, "feedback");
 
     const response = await report(
       {
@@ -170,7 +170,7 @@ describe("webhook report", () => {
       query: "refund policy missing",
       description: "Synthetic monitor saw an empty result page",
       severity: "high",
-      source: "webhook",
+      source: "feedback",
       status: "new",
     });
   });
@@ -181,7 +181,7 @@ describe("webhook report", () => {
     expect(await unauthorized.json()).toEqual({ error: "unauthorized" });
 
     const cookie = await registerAdmin();
-    const created = await createToken(cookie, "webhook");
+    const created = await createToken(cookie, "feedback");
 
     const malformed = await report("{not valid json", bearer(created.token));
     expect(malformed.status).toBe(400);

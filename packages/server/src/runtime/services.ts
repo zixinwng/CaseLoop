@@ -1,15 +1,12 @@
 import { processAttributionMessage } from "@caseloop/core/attribution/consumer";
 import { processEnrichMessage } from "@caseloop/core/enrich/consumer";
-import { processPatrolMessage } from "@caseloop/core/patrol/consumer";
-import { processRegressionMessage } from "@caseloop/core/regression/consumer";
 import {
   actionServices,
   type AttributionQueueMessage,
   type CoreServices,
   type Database,
   type EnrichQueueMessage,
-  type PatrolQueueMessage,
-  type RegressionQueueMessage,
+  type IngestQueueMessage,
   type SessionStore,
 } from "@caseloop/core";
 import { createPasswordHasher } from "../adapters/passwords";
@@ -22,9 +19,8 @@ import type { ServerConfig } from "../config";
 
 export interface ServerQueues {
   enrich: DbQueue<EnrichQueueMessage>;
-  patrol: DbQueue<PatrolQueueMessage>;
+  ingest: DbQueue<IngestQueueMessage>;
   attribution: DbQueue<AttributionQueueMessage>;
-  regression: DbQueue<RegressionQueueMessage>;
 }
 
 export interface ServerRuntime {
@@ -34,10 +30,10 @@ export interface ServerRuntime {
 
 /**
  * Builds the core services object for the Node SQLite runtime and wires the
- * four durable queues to their core consumers.
+ * durable queues to their core consumers.
  *
  * Every queue shares one limiter, so `QUEUE_CONCURRENCY` bounds the total
- * number of consumers running across all four queues, not each queue alone.
+ * number of consumers running across all queues, not each queue alone.
  * `fetchFn` is injectable for tests; production always defaults to `fetch`.
  */
 export function buildRuntime(
@@ -59,7 +55,7 @@ export function buildRuntime(
   };
 
   // Resolved per message so the consumers observe the queues after they are
-  // assigned below (regression and attribution can enqueue follow-up work).
+  // assigned below (attribution can enqueue follow-up work).
   const actions = () => actionServices(services);
   const limiter = createLimiter(config.queueConcurrency);
 
@@ -72,13 +68,18 @@ export function buildRuntime(
       processEnrichMessage({ db, services: actions(), fetchFn }, body),
   });
 
-  const patrol = createDbQueue<PatrolQueueMessage>({
+  // Batch 2 wires the L1/L2 ingest consumer; the queue exists so producers can
+  // already persist work.
+  const ingest = createDbQueue<IngestQueueMessage>({
     db,
-    queue: "case-patrol",
+    queue: "case-ingest",
     concurrency: config.queueConcurrency,
     limiter,
-    consumer: (body) =>
-      processPatrolMessage({ db, services: actions(), fetchFn }, body),
+    consumer: async (body) => {
+      console.warn(
+        `ingest: no consumer registered yet (tenant ${body.tenantId})`,
+      );
+    },
   });
 
   const attribution = createDbQueue<AttributionQueueMessage>({
@@ -90,16 +91,7 @@ export function buildRuntime(
       processAttributionMessage({ db, services: actions(), fetchFn }, body),
   });
 
-  const regression = createDbQueue<RegressionQueueMessage>({
-    db,
-    queue: "case-regression",
-    concurrency: config.queueConcurrency,
-    limiter,
-    consumer: (body) =>
-      processRegressionMessage({ db, services: actions(), fetchFn }, body),
-  });
-
-  const queues: ServerQueues = { enrich, patrol, attribution, regression };
+  const queues: ServerQueues = { enrich, ingest, attribution };
   services.queues = queues;
   return { services, queues };
 }

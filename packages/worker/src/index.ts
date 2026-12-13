@@ -1,9 +1,5 @@
 import { DEMO_RESET_CRON, isDemoMode, seedDemoData } from "@caseloop/core";
 import { runSnapshotRetention } from "@caseloop/core/cron/cleanup";
-import {
-  dispatchDuePatrolTasks,
-  PATROL_DISPATCH_CRON,
-} from "@caseloop/core/cron/patrol-dispatch";
 import { createApp } from "@caseloop/core/runtime/app";
 import { sanitizeError } from "@caseloop/core/runtime/errors";
 import { createDb } from "./adapters/cloudflare/db";
@@ -35,13 +31,6 @@ export function handleScheduled(
     case SNAPSHOT_RETENTION_CRON:
       ctx.waitUntil(
         runSnapshotRetention(createDb(env)).catch((error) =>
-          console.error(sanitizeError(error)),
-        ),
-      );
-      break;
-    case PATROL_DISPATCH_CRON:
-      ctx.waitUntil(
-        dispatchDuePatrolTasks(createDb(env), env.CASE_PATROL).catch((error) =>
           console.error(sanitizeError(error)),
         ),
       );

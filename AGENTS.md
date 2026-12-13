@@ -2,11 +2,13 @@
 
 ## 项目概览与技术栈
 - **定位**：搜索 Badcase 治理、问题簇聚类去重、根因归因与闭环状态追踪平台（pnpm Monorepo）。
-  - **边界说明**：`patrol`（自动巡检）与 `regression`（规则回放/QJ 回归轮询）已**标注为计划移除**（详见 `openspec/changes/caseloop-governance-alignment/`），严禁继续扩展；离线评测归属 `QueryJudge`，规则沙箱与回放归属 `RulePilot`。
+  - **边界说明**：离线相关性评测归 `QueryJudge`，规则沙箱/回放归 `RulePilot`，线上实验验证归 `TrafficLab`。本仓库的 `patrol`（自动巡检）与 `regression`（规则回放/QJ 回归轮询）**已物理移除**（表、队列、动作、CLI、Web 页面），严禁重新引入；跨项目协作统一走 `sister_links`、签名的跨项目 Webhook 与 `problem_clusters`。
 - **技术栈**：TypeScript、Hono、Drizzle ORM（SQLite / Cloudflare D1）、Vue 3 + Pinia + Vue I18n、Vitest、Node.js `>=22`。
 - **目录结构**：
   - `packages/core`：共享领域模型、Drizzle Schema/Migrations、Action 目录（`packages/core/src/actions/`）与 Hono 路由
-  - `packages/worker`：Cloudflare Workers + D1 + Queue 宿主
+  - `packages/core/drizzle`：显式迁移链；Batch 1 起 `0008a_governance_cleanup` → 回填脚本 → `0008b_governance_constraints` 三阶段执行
+  - `packages/core/scripts`：迁移工具（`backfill-query-hash.mjs`、`migrate-qj-integrations.mjs`、`export-legacy-governance.mjs`）与边界检查
+  - `packages/worker`：Cloudflare Workers + D1 + Queue 宿主（`case-enrich` / `case-ingest` / `case-attribution`）
   - `packages/server`：Node.js + better-sqlite3 本地/自托管宿主
   - `packages/web`：Vue 3 前端工作台
   - `packages/api-client` / `packages/cli` / `packages/mcp`：HTTP 客户端、`cl` CLI 与 `caseloop-mcp` 服务
@@ -16,6 +18,8 @@
   - 客户端边界检查：`pnpm check:client-boundary`
   - 构建前端：`pnpm build:web`
   - 单包类型检查：`pnpm --filter @caseloop/core typecheck`（`@caseloop/server` / `@caseloop/cli` / `worker` 同理）
+  - Schema 迁移生成：`pnpm --filter @caseloop/core db:generate`
+  - `query_hash` 回填：`node packages/core/scripts/backfill-query-hash.mjs --db <sqlite> [--dry-run]`（D2 算法：`sha256(lowercase(collapseWhitespace(trim(NFKC(query)))))`）
 
 ---
 

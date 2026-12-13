@@ -6,19 +6,21 @@ import {
   attributionRuns,
   caseEvents,
   cases,
-  regressionRuns,
+  CASE_SOURCES,
+  CASE_STATUSES,
   type CaseSeverity,
   type CaseSource,
   type CaseStatus,
 } from "../db/schema";
 import {
+  allowedTransitions,
   assertTransition,
   InvalidTransition,
   serializeCase,
   type CaseDto,
 } from "../domain/case-machine";
+import { computeQueryHash } from "../domain/query-hash";
 import type { ActionServices } from "../runtime/services";
-import { startRegressionRunCore } from "./regression";
 import {
   ActionError,
   defineAction,
@@ -27,23 +29,6 @@ import {
 } from "./types";
 
 export const CASE_PAGE_SIZE = 50;
-
-// The zod tuples stay structurally tied to the schema unions at compile time.
-const CASE_STATUSES = [
-  "new",
-  "triaged",
-  "attributed",
-  "fixing",
-  "pending_regression",
-  "closed",
-  "reopened",
-] as const satisfies readonly CaseStatus[];
-
-const CASE_SOURCES = [
-  "manual",
-  "webhook",
-  "patrol",
-] as const satisfies readonly CaseSource[];
 
 export const CASE_SEVERITIES = [
   "low",
@@ -178,7 +163,7 @@ export interface CreateCaseResult {
 }
 
 /**
- * Shared case-creation path for `case.create` and the patrol consumer: atomic
+ * Shared case-creation path for `case.create` and the ingest pipeline: atomic
  * conditional-insert dedupe, the dedupe evidence event, and the best-effort
  * CASE_ENRICH trigger for a newly created case.
  */
@@ -189,6 +174,7 @@ export async function createCaseCore(
 ): Promise<CreateCaseResult> {
   const { db, services } = deps;
   const id = crypto.randomUUID();
+  const queryHash = await computeQueryHash(input.query);
 
   // Best-effort enrichment trigger: a missing binding or a send failure must
   // never turn a successful create into an error.
@@ -210,8 +196,8 @@ export async function createCaseCore(
   // both observe "no open case" and insert duplicates. A reopened case is
   // still open and therefore a valid dedupe target.
   const result = await db.runSql(sql`
-    INSERT INTO cases (id, tenant_id, query, title, description, source, severity, variant_id, variant_key)
-    SELECT ${id}, ${actor.tenantId}, ${input.query}, ${input.title ?? null},
+    INSERT INTO cases (id, tenant_id, query, query_hash, title, description, source, severity, variant_id, variant_key)
+    SELECT ${id}, ${actor.tenantId}, ${input.query}, ${queryHash}, ${input.title ?? null},
            ${input.description ?? null}, ${input.source},
            ${input.severity ?? "medium"}, ${input.variantId ?? null},
            ${input.variantKey ?? null}
@@ -242,6 +228,7 @@ export async function createCaseCore(
       id,
       tenantId: actor.tenantId,
       query: input.query,
+      queryHash,
       title: input.title,
       description: input.description,
       source: input.source,
@@ -432,26 +419,16 @@ export const getCaseAction = defineAction<z.infer<typeof getInput>, CaseDto>({
       .orderBy(desc(attributionRuns.createdAt), sql`rowid desc`)
       .limit(1);
 
-    const [latestRegressionRun] = await ctx.db
-      .select()
-      .from(regressionRuns)
-      .where(
-        and(
-          eq(regressionRuns.tenantId, ctx.actor.tenantId),
-          eq(regressionRuns.caseId, row.id),
-        ),
-      )
-      .orderBy(desc(regressionRuns.createdAt), sql`rowid desc`)
-      .limit(1);
-
-    return serializeCase(
-      row,
-      events,
-      attribution,
-      pendingAttribution,
-      latestAttributionRun,
-      latestRegressionRun,
-    );
+    return {
+      ...serializeCase(
+        row,
+        events,
+        attribution,
+        pendingAttribution,
+        latestAttributionRun,
+      ),
+      allowedTransitions: allowedTransitions(row.status),
+    };
   },
 });
 
@@ -472,7 +449,11 @@ export async function enqueueAttribution(
     return false;
   }
   try {
-    await services.attributionQueue.send({ caseId, tenantId });
+    await services.attributionQueue.send({
+      kind: "case",
+      caseId,
+      tenantId,
+    });
     return true;
   } catch (error) {
     console.error("enqueueAttribution: attribution enqueue failed", error);
@@ -542,11 +523,6 @@ export async function transitionCaseCore(
   // failure never fails the transition the human just made.
   if (to === "triaged") {
     await enqueueAttribution(deps.services, row.id, actor.tenantId);
-  }
-
-  // Entering pending_regression is the only automatic regression trigger.
-  if (to === "pending_regression") {
-    await startRegressionRunCore(deps, actor.tenantId, row.id);
   }
 
   return serializeCase({

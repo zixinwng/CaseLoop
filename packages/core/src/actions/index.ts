@@ -1,5 +1,5 @@
-// Domain actions register themselves here as they land (token.* in Task 7,
-// member.* in Task 8). The command layer itself stays domain-agnostic.
+// Domain actions register themselves here as they land. The command layer
+// itself stays domain-agnostic.
 import {
   confirmAttributionAction,
   listAttributionsAction,
@@ -39,30 +39,7 @@ import {
   resetMemberPasswordAction,
   updateMemberAction,
 } from "./member";
-import {
-  createPatrolQueryAction,
-  createPatrolTaskAction,
-  deletePatrolQueryAction,
-  deletePatrolTaskAction,
-  getPatrolTaskAction,
-  listPatrolHitsAction,
-  listPatrolQueriesAction,
-  listPatrolTasksAction,
-  openPatrolCaseAction,
-  runPatrolTaskAction,
-  updatePatrolTaskAction,
-} from "./patrol";
 import { getPlaybookAction, updatePlaybookAction } from "./playbook";
-import { listPatrolRunsAction } from "./patrol-runs";
-import {
-  listRegressionRunsAction,
-  runRegressionAction,
-} from "./regression";
-import {
-  deleteQjIntegrationAction,
-  getQjIntegrationAction,
-  setQjIntegrationAction,
-} from "./qj-integration";
 import {
   captureSnapshotAction,
   getSnapshotAction,
@@ -91,18 +68,6 @@ registerAction(transitionCaseAction);
 registerAction(caseSummaryAction);
 registerAction(caseExportAction);
 registerAction(caseStatsByVariantAction);
-registerAction(openPatrolCaseAction);
-registerAction(createPatrolQueryAction);
-registerAction(listPatrolQueriesAction);
-registerAction(deletePatrolQueryAction);
-registerAction(createPatrolTaskAction);
-registerAction(listPatrolTasksAction);
-registerAction(getPatrolTaskAction);
-registerAction(updatePatrolTaskAction);
-registerAction(deletePatrolTaskAction);
-registerAction(runPatrolTaskAction);
-registerAction(listPatrolHitsAction);
-registerAction(listPatrolRunsAction);
 registerAction(submitAttributionAction);
 registerAction(confirmAttributionAction);
 registerAction(rejectAttributionAction);
@@ -125,11 +90,6 @@ registerAction(listTrustAction);
 registerAction(setTrustAction);
 registerAction(getPlaybookAction);
 registerAction(updatePlaybookAction);
-registerAction(runRegressionAction);
-registerAction(listRegressionRunsAction);
-registerAction(setQjIntegrationAction);
-registerAction(getQjIntegrationAction);
-registerAction(deleteQjIntegrationAction);
 
 export * from "./types";
 export * from "./registry";

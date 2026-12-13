@@ -1,15 +1,13 @@
 import type {
   AttributionQueueMessage,
   EnrichQueueMessage,
-  PatrolQueueMessage,
-  RegressionQueueMessage,
+  IngestQueueMessage,
 } from "@caseloop/core/queues";
 
 export type {
   AttributionQueueMessage,
   EnrichQueueMessage,
-  PatrolQueueMessage,
-  RegressionQueueMessage,
+  IngestQueueMessage,
 } from "@caseloop/core/queues";
 
 export interface Env {
@@ -22,13 +20,11 @@ export interface Env {
   COOKIE_SECURE?: string;
   /** Queue produced by case.create and consumed by the enrichment agent. */
   CASE_ENRICH?: Queue<EnrichQueueMessage>;
-  /** Queue produced by the patrol dispatcher and consumed by the patrol agent. */
-  CASE_PATROL?: Queue<PatrolQueueMessage>;
+  /** Queue produced by multi-source ingest (Batch 2 consumers). */
+  CASE_INGEST?: Queue<IngestQueueMessage>;
   /** Queue produced on triage and consumed by the attribution agent. */
   CASE_ATTRIBUTION?: Queue<AttributionQueueMessage>;
-  /** Queue produced on pending_regression and consumed by the regression agent. */
-  CASE_REGRESSION?: Queue<RegressionQueueMessage>;
-  /** Workers AI binding for LLM judging; rules run without it. */
+  /** Workers AI binding for LLM attribution and embeddings. */
   AI?: Ai;
   /** Demo-only switch; set only in the [env.demo] wrangler block. */
   DEMO_MODE?: string;

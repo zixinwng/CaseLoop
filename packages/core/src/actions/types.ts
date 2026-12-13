@@ -4,7 +4,7 @@ import type { MembershipRole } from "../db/schema";
 import type {
   AttributionQueueMessage,
   EnrichQueueMessage,
-  PatrolQueueMessage,
+  IngestQueueMessage,
 } from "../queues";
 import type {
   ActionServices,
@@ -37,7 +37,7 @@ export type Permission =
 export interface ActionEnvironment {
   CREDENTIAL_KEY?: string;
   CASE_ENRICH?: JobQueue<EnrichQueueMessage>;
-  CASE_PATROL?: JobQueue<PatrolQueueMessage>;
+  CASE_INGEST?: JobQueue<IngestQueueMessage>;
   CASE_ATTRIBUTION?: JobQueue<AttributionQueueMessage>;
   AI?: AiRunner;
 }

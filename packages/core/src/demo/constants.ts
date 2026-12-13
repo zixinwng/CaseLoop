@@ -31,30 +31,15 @@ export const DEMO_CONNECTOR_ID = "demo-connector";
 export const DEMO_PLAYBOOK_ID = "demo-playbook";
 
 export const DEMO_LLM_PROVIDER_IDS: Record<LlmPurpose, string> = {
-  patrol: "demo-llm-patrol",
   attribution: "demo-llm-attribution",
-  description: "demo-llm-description",
-  regression: "demo-llm-regression",
+  embedding: "demo-llm-embedding",
+  clustering: "demo-llm-clustering",
 };
-
-export const DEMO_PATROL_QUERY_IDS = [
-  "demo-pq-1",
-  "demo-pq-2",
-  "demo-pq-3",
-  "demo-pq-4",
-  "demo-pq-5",
-  "demo-pq-6",
-  "demo-pq-7",
-  "demo-pq-8",
-] as const;
-
-export const DEMO_PATROL_TASK_CORE_ID = "demo-task-core";
-export const DEMO_PATROL_TASK_LONGTAIL_ID = "demo-task-longtail";
 
 /**
  * Actions the shared demo accounts may not call. Everything else (case
- * workflow, patrol run, attribution, regression, capture, exports) stays
- * open. Enforced in the action route, so Web/MCP/CLI are all covered.
+ * workflow, attribution, capture, exports) stays open. Enforced in the action
+ * route, so Web/MCP/CLI are all covered.
  */
 export const DEMO_GUARDED_ACTIONS: ReadonlySet<string> = new Set([
   "member.invite",
@@ -69,13 +54,6 @@ export const DEMO_GUARDED_ACTIONS: ReadonlySet<string> = new Set([
   "llmProvider.create",
   "llmProvider.update",
   "llmProvider.delete",
-  "qjsIntegration.set",
-  "qjsIntegration.delete",
   "trust.set",
   "playbook.update",
-  "patrolQuery.create",
-  "patrolQuery.delete",
-  "patrolTask.create",
-  "patrolTask.update",
-  "patrolTask.delete",
 ]);

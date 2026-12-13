@@ -1,32 +1,29 @@
 import type {
   AttributionCategory,
   CaseSeverity,
+  CaseSignalType,
   CaseSource,
   CaseStatus,
-  RegressionQjStatus,
-  RegressionRunStatus,
-  RegressionVerdictMethod,
 } from "../db/schema";
 import type {
   attributions,
   attributionRuns,
   caseEvents,
   cases,
-  regressionRuns,
 } from "../db/schema";
 
 /**
- * The spec's case lifecycle. `submitAttribution` never changes the case status;
- * confirm_attribution drives triaged → attributed and reject_attribution drives
- * attributed → triaged. Regression failure (pending_regression → fixing) is a
- * later milestone, but the edge is part of the map already.
+ * The case lifecycle: `new → triaged → attributed → fixing → verified →
+ * closed`, plus `closed → reopened → triaged`. Offline evaluation belongs to
+ * QueryJudge, rule replay to RulePilot, and online verification to TrafficLab;
+ * CaseLoop only tracks whether a fix was verified.
  */
 export const TRANSITIONS: Record<CaseStatus, CaseStatus[]> = {
   new: ["triaged"],
   triaged: ["attributed"],
   attributed: ["fixing", "triaged"],
-  fixing: ["pending_regression"],
-  pending_regression: ["closed", "fixing"],
+  fixing: ["verified"],
+  verified: ["closed"],
   closed: ["reopened"],
   reopened: ["triaged"],
 };
@@ -45,6 +42,14 @@ export function assertTransition(from: CaseStatus, to: CaseStatus): void {
   if (!TRANSITIONS[from].includes(to)) {
     throw new InvalidTransition(from, to);
   }
+}
+
+/**
+ * Server-provided transition list for clients. The Web UI must not ship its
+ * own copy of the state machine.
+ */
+export function allowedTransitions(from: CaseStatus): CaseStatus[] {
+  return [...TRANSITIONS[from]];
 }
 
 export interface CaseEventDto {
@@ -84,15 +89,26 @@ export interface AttributionRunSummary {
 export interface CaseDto {
   id: string;
   query: string;
+  queryHash: string;
   title: string | null;
   description: string | null;
   source: CaseSource;
   status: CaseStatus;
   severity: CaseSeverity;
+  signalType: CaseSignalType;
+  affectedPv: number;
+  occurrenceCount: number;
+  symptomTags: string[];
+  reasons: string[];
   assigneeId: string | null;
   currentAttributionId: string | null;
+  clusterId: string | null;
   variantId: string | null;
   variantKey: string | null;
+  sourceRoundId: string | null;
+  experimentId: string | null;
+  linkedRulesetVersion: string | null;
+  linkedExperimentId: string | null;
   recurrenceCount: number;
   createdAt: Date;
   updatedAt: Date;
@@ -102,19 +118,9 @@ export interface CaseDto {
   pendingAttribution?: AttributionDto;
   /** Most recent attribution-run summary, for the "last failure" hint. */
   latestAttributionRun?: AttributionRunSummary;
-  /** Most recent regression-run summary, for the case detail card. */
-  latestRegressionRun?: RegressionRunSummary;
+  /** Server-provided state-machine edges for this case. */
+  allowedTransitions?: CaseStatus[];
   deduped?: boolean;
-}
-
-/** Detail read model for the newest regression run. */
-export interface RegressionRunSummary {
-  id: string;
-  status: RegressionRunStatus;
-  verdictMethod: RegressionVerdictMethod | null;
-  reason: string | null;
-  qjStatus: RegressionQjStatus | null;
-  createdAt: Date;
 }
 
 /** Stored JSON columns tolerate legacy/plain-text values, as audit does. */
@@ -125,6 +131,20 @@ function parseJson(value: string | null): unknown {
   } catch {
     return value;
   }
+}
+
+/** String-array columns degrade invalid or non-array JSON to `[]`. */
+function parseStringArray(value: string | null): string[] {
+  if (value === null) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((item): item is string => typeof item === "string");
+    }
+  } catch {
+    // fall through
+  }
+  return [];
 }
 
 function serializeEvent(row: typeof caseEvents.$inferSelect): CaseEventDto {
@@ -167,20 +187,30 @@ export function serializeCase(
   attribution?: typeof attributions.$inferSelect,
   pendingAttribution?: typeof attributions.$inferSelect,
   latestAttributionRun?: typeof attributionRuns.$inferSelect,
-  latestRegressionRun?: typeof regressionRuns.$inferSelect,
 ): CaseDto {
   const dto: CaseDto = {
     id: row.id,
     query: row.query,
+    queryHash: row.queryHash,
     title: row.title,
     description: row.description,
     source: row.source,
     status: row.status,
     severity: row.severity,
+    signalType: row.signalType,
+    affectedPv: row.affectedPv,
+    occurrenceCount: row.occurrenceCount,
+    symptomTags: parseStringArray(row.symptomTagsJson),
+    reasons: parseStringArray(row.reasonsJson),
     assigneeId: row.assigneeId,
     currentAttributionId: row.currentAttributionId,
+    clusterId: row.clusterId,
     variantId: row.variantId,
     variantKey: row.variantKey,
+    sourceRoundId: row.sourceRoundId,
+    experimentId: row.experimentId,
+    linkedRulesetVersion: row.linkedRulesetVersion,
+    linkedExperimentId: row.linkedExperimentId,
     recurrenceCount: row.recurrenceCount,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -200,16 +230,6 @@ export function serializeCase(
       status: latestAttributionRun.status,
       llmError: latestAttributionRun.llmError,
       createdAt: latestAttributionRun.createdAt,
-    };
-  }
-  if (latestRegressionRun !== undefined) {
-    dto.latestRegressionRun = {
-      id: latestRegressionRun.id,
-      status: latestRegressionRun.status,
-      verdictMethod: latestRegressionRun.verdictMethod,
-      reason: latestRegressionRun.reason,
-      qjStatus: latestRegressionRun.qjStatus,
-      createdAt: latestRegressionRun.createdAt,
     };
   }
   return dto;

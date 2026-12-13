@@ -4,7 +4,6 @@ import type { Database } from "../db/database";
 import {
   llmProviders,
   memberships,
-  patrolQueries,
   playbooks,
   searchConnectors,
   setupState,
@@ -25,12 +24,10 @@ import {
   DEMO_MEMBER_USER_ID,
   DEMO_NO_LOGIN_HASH,
   DEMO_PASSWORD,
-  DEMO_PATROL_QUERY_IDS,
   DEMO_PLAYBOOK_ID,
   DEMO_TENANT_ID,
   DEMO_TENANT_NAME,
 } from "./constants";
-import { DEMO_PATROL_QUERIES } from "./fixtures";
 
 export interface DemoSeedDeps {
   passwords: PasswordHasher;
@@ -45,17 +42,15 @@ const FAKE_USERS = [
 ] as const;
 
 const LLM_PURPOSES: LlmPurpose[] = [
-  "patrol",
   "attribution",
-  "description",
-  "regression",
+  "embedding",
+  "clustering",
 ];
 
 const LLM_LABELS: Record<LlmPurpose, string> = {
-  patrol: "巡检",
   attribution: "归因",
-  description: "描述",
-  regression: "回归",
+  embedding: "向量",
+  clustering: "聚类",
 };
 
 function trimmedBaseUrl(baseUrl: string): string {
@@ -205,7 +200,6 @@ export async function seedDemoBase(
     tx.delete(playbooks).where(eq(playbooks.tenantId, DEMO_TENANT_ID)),
     tx.delete(llmProviders).where(eq(llmProviders.tenantId, DEMO_TENANT_ID)),
     tx.delete(searchConnectors).where(eq(searchConnectors.tenantId, DEMO_TENANT_ID)),
-    tx.delete(patrolQueries).where(eq(patrolQueries.tenantId, DEMO_TENANT_ID)),
   ]);
 
   await db.unitOfWork((tx) => [
@@ -237,14 +231,6 @@ export async function seedDemoBase(
         model: "caseloop-demo",
         apiKey: null,
         enabled: true,
-      }),
-    ),
-    ...DEMO_PATROL_QUERIES.map((entry, index) =>
-      tx.insert(patrolQueries).values({
-        id: DEMO_PATROL_QUERY_IDS[index],
-        tenantId: DEMO_TENANT_ID,
-        query: entry.query,
-        layer: entry.layer,
       }),
     ),
   ]);

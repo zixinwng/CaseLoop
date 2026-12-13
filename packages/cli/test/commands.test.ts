@@ -75,9 +75,8 @@ describe("run", () => {
     expect(
       await run(["case", "transition", "c1", "--to", "fixing"], harness.deps),
     ).toBe(0);
-    expect(await run(["patrol", "run", "task-1"], harness.deps)).toBe(0);
-    expect(await run(["regression", "run", "c1"], harness.deps)).toBe(0);
-    expect(await run(["regression", "list", "c1"], harness.deps)).toBe(0);
+    expect(await run(["patrol", "run", "task-1"], harness.deps)).toBe(2);
+    expect(await run(["regression", "run", "c1"], harness.deps)).toBe(2);
 
     expect(client.request).toHaveBeenNthCalledWith(1, "case.get", { id: "c1" });
     expect(client.request).toHaveBeenNthCalledWith(2, "case.list", {
@@ -87,15 +86,7 @@ describe("run", () => {
       id: "c1",
       to: "fixing",
     });
-    expect(client.request).toHaveBeenNthCalledWith(4, "patrolTask.run", {
-      id: "task-1",
-    });
-    expect(client.request).toHaveBeenNthCalledWith(5, "regression.run", {
-      caseId: "c1",
-    });
-    expect(client.request).toHaveBeenNthCalledWith(6, "regression.list", {
-      caseId: "c1",
-    });
+    expect(client.request).toHaveBeenCalledTimes(3);
   });
 
   it("prints JSON for list output when --json is set", async () => {

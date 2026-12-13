@@ -98,8 +98,8 @@ async function retainGroup(
 
 /**
  * Cron retention: keep the latest SNAPSHOT_KEEP snapshots per case, or per
- * (tenant, connector, query) for snapshots without a case (patrol replay).
- * Idempotent: a second run over unchanged data deletes nothing.
+ * (tenant, connector, query) for case-less manual snapshots. Idempotent: a
+ * second run over unchanged data deletes nothing.
  */
 export async function runSnapshotRetention(
   db: Database,

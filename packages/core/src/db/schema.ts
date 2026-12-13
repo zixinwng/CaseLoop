@@ -91,16 +91,45 @@ export const auditLogs = sqliteTable(
   ],
 );
 
-export type CaseSource = "manual" | "webhook" | "patrol";
+export type CaseSource =
+  | "manual"
+  | "queryjudge"
+  | "online_signal"
+  | "feedback"
+  | "csv_import";
 export type CaseStatus =
   | "new"
   | "triaged"
   | "attributed"
   | "fixing"
-  | "pending_regression"
+  | "verified"
   | "closed"
   | "reopened";
 export type CaseSeverity = "low" | "medium" | "high" | "critical";
+export type CaseSignalType =
+  | "zero_result"
+  | "low_relevance"
+  | "low_ctr"
+  | "feedback"
+  | "other";
+
+export const CASE_SOURCES = [
+  "manual",
+  "queryjudge",
+  "online_signal",
+  "feedback",
+  "csv_import",
+] as const satisfies readonly CaseSource[];
+
+export const CASE_STATUSES = [
+  "new",
+  "triaged",
+  "attributed",
+  "fixing",
+  "verified",
+  "closed",
+  "reopened",
+] as const satisfies readonly CaseStatus[];
 
 export const cases = sqliteTable(
   "cases",
@@ -108,20 +137,11 @@ export const cases = sqliteTable(
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
     query: text("query").notNull(),
+    queryHash: text("query_hash").notNull(),
     title: text("title"),
     description: text("description"),
-    source: text("source", { enum: ["manual", "webhook", "patrol"] }).notNull(),
-    status: text("status", {
-      enum: [
-        "new",
-        "triaged",
-        "attributed",
-        "fixing",
-        "pending_regression",
-        "closed",
-        "reopened",
-      ],
-    })
+    source: text("source", { enum: CASE_SOURCES }).notNull(),
+    status: text("status", { enum: CASE_STATUSES })
       .notNull()
       .default("new"),
     severity: text("severity", {
@@ -129,10 +149,24 @@ export const cases = sqliteTable(
     })
       .notNull()
       .default("medium"),
+    signalType: text("signal_type", {
+      enum: ["zero_result", "low_relevance", "low_ctr", "feedback", "other"],
+    })
+      .notNull()
+      .default("low_relevance"),
+    affectedPv: integer("affected_pv").notNull().default(0),
+    occurrenceCount: integer("occurrence_count").notNull().default(1),
+    symptomTagsJson: text("symptom_tags_json"),
+    reasonsJson: text("reasons_json"),
     assigneeId: text("assignee_id"),
     currentAttributionId: text("current_attribution_id"),
+    clusterId: text("cluster_id"),
     variantId: text("variant_id"),
     variantKey: text("variant_key"),
+    sourceRoundId: text("source_round_id"),
+    experimentId: text("experiment_id"),
+    linkedRulesetVersion: text("linked_ruleset_version"),
+    linkedExperimentId: text("linked_experiment_id"),
     recurrenceCount: integer("recurrence_count").notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -140,6 +174,10 @@ export const cases = sqliteTable(
   (t) => [
     index("cases_tenant_status_idx").on(t.tenantId, t.status),
     index("cases_tenant_query_idx").on(t.tenantId, t.query),
+    index("cases_tenant_query_hash_idx").on(t.tenantId, t.queryHash, t.status),
+    index("cases_tenant_cluster_idx").on(t.tenantId, t.clusterId),
+    index("cases_tenant_source_round_idx").on(t.tenantId, t.sourceRoundId),
+    index("cases_tenant_affected_pv_idx").on(t.tenantId, t.affectedPv),
     index("cases_tenant_variant_idx").on(t.tenantId, t.variantId),
     index("cases_tenant_variant_key_idx").on(t.tenantId, t.variantKey),
   ],
@@ -211,7 +249,7 @@ export const snapshots = sqliteTable(
       .default(false),
     diffSummary: text("diff_summary"), // vs 同 case+connector 前一快照，首个为 null
     trigger: text("trigger", {
-      enum: ["manual", "enrichment", "patrol", "regression"],
+      enum: ["enrichment", "manual", "ingest"],
     }).notNull(),
     createdAt: createdAt(),
   },
@@ -246,16 +284,20 @@ export const trustPolicies = sqliteTable(
   (t) => [primaryKey({ columns: [t.tenantId, t.action] })],
 );
 
-export type LlmPurpose = "patrol" | "attribution" | "description" | "regression";
+export type LlmPurpose = "attribution" | "embedding" | "clustering";
 export type LlmProviderType = "openai_compat" | "workers_ai";
+
+export const LLM_PURPOSES = [
+  "attribution",
+  "embedding",
+  "clustering",
+] as const satisfies readonly LlmPurpose[];
 
 export const llmProviders = sqliteTable("llm_providers", {
   id: text("id").primaryKey(),
   tenantId: text("tenant_id").notNull(),
   name: text("name").notNull(),
-  purpose: text("purpose", {
-    enum: ["patrol", "attribution", "description", "regression"],
-  }).notNull(),
+  purpose: text("purpose", { enum: LLM_PURPOSES }).notNull(),
   type: text("type", { enum: ["openai_compat", "workers_ai"] }).notNull(),
   baseUrl: text("base_url"), // nullable；openai_compat 必填
   model: text("model").notNull(),
@@ -265,76 +307,125 @@ export const llmProviders = sqliteTable("llm_providers", {
   updatedAt: updatedAt(),
 });
 
-export const patrolQueries = sqliteTable(
-  "patrol_queries",
-  {
-    id: text("id").primaryKey(),
-    tenantId: text("tenant_id").notNull(),
-    query: text("query").notNull(),
-    layer: text("layer").notNull(), // 分层标签，1..50 字符
-    createdAt: createdAt(),
-  },
-  (t) => [index("patrol_queries_tenant_layer_idx").on(t.tenantId, t.layer)],
-);
+export type ClusterStatus =
+  | "open"
+  | "attributed"
+  | "fixing"
+  | "verified"
+  | "closed";
+export type ClusterSignalBucket =
+  | "zero_result"
+  | "low_relevance"
+  | "low_ctr"
+  | "feedback"
+  | "mixed";
+export type ClusterRootCauseCategory =
+  | "tokenization"
+  | "synonym"
+  | "recall"
+  | "ranking"
+  | "data"
+  | "frontend"
+  | "other";
 
-export const patrolTasks = sqliteTable(
-  "patrol_tasks",
+export const CLUSTER_ROOT_CAUSE_CATEGORIES = [
+  "tokenization",
+  "synonym",
+  "recall",
+  "ranking",
+  "data",
+  "frontend",
+  "other",
+] as const satisfies readonly ClusterRootCauseCategory[];
+
+export const problemClusters = sqliteTable(
+  "problem_clusters",
   {
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
-    name: text("name").notNull(),
-    connectorId: text("connector_id").notNull(), // 无 FK：connector 删除后 run 记失败
-    layers: text("layers").notNull(), // JSON 数组
-    intervalMinutes: integer("interval_minutes").notNull().default(60),
-    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
-    ruleConfig: text("rule_config"), // JSON，nullable
-    llmJudge: integer("llm_judge", { mode: "boolean" })
+    clusterKey: text("cluster_key").notNull(),
+    title: text("title").notNull(),
+    status: text("status", {
+      enum: ["open", "attributed", "fixing", "verified", "closed"],
+    })
       .notNull()
-      .default(false),
-    sampleSize: integer("sample_size").notNull().default(10),
-    llmThreshold: integer("llm_threshold").notNull().default(2), // 0-3 分制，平均分 < 阈值判命中
-    lastRunAt: integer("last_run_at", { mode: "timestamp" }),
-    nextRunAt: integer("next_run_at", { mode: "timestamp" }),
+      .default("open"),
+    signalBucket: text("signal_bucket", {
+      enum: ["zero_result", "low_relevance", "low_ctr", "feedback", "mixed"],
+    }).notNull(),
+    rootCauseCategory: text("root_cause_category", {
+      enum: [
+        "tokenization",
+        "synonym",
+        "recall",
+        "ranking",
+        "data",
+        "frontend",
+        "other",
+      ],
+    }),
+    rootCauseSummary: text("root_cause_summary"),
+    confidence: integer("confidence"),
+    affectedPv: integer("affected_pv").notNull().default(0),
+    caseCount: integer("case_count").notNull().default(0),
+    centroidEmbeddingJson: text("centroid_embedding_json"),
+    assigneeId: text("assignee_id"),
+    linkedRulesetVersion: text("linked_ruleset_version"),
+    linkedExperimentId: text("linked_experiment_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
-    index("patrol_tasks_enabled_next_run_at_idx").on(t.enabled, t.nextRunAt),
+    uniqueIndex("problem_clusters_tenant_key_idx").on(t.tenantId, t.clusterKey),
+    index("problem_clusters_tenant_status_pv_idx").on(
+      t.tenantId,
+      t.status,
+      t.affectedPv,
+    ),
+    index("problem_clusters_tenant_root_cause_idx").on(
+      t.tenantId,
+      t.rootCauseCategory,
+    ),
+    index("problem_clusters_tenant_signal_idx").on(t.tenantId, t.signalBucket),
+    index("problem_clusters_tenant_assignee_idx").on(t.tenantId, t.assigneeId),
   ],
 );
 
-export type PatrolRunStatus = "running" | "completed" | "failed";
+/** Idempotency ledger for inbound webhooks and ingest items (>= 7 days). */
+export const webhookDeliveries = sqliteTable(
+  "webhook_deliveries",
+  {
+    tenantId: text("tenant_id").notNull(),
+    provider: text("provider", {
+      enum: ["queryjudge", "rulepilot", "trafficlab", "ingest"],
+    }).notNull(),
+    deliveryId: text("delivery_id").notNull(),
+    eventType: text("event_type").notNull(),
+    processedAt: integer("processed_at", { mode: "timestamp" }).notNull(),
+    payloadHash: text("payload_hash").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.provider, t.deliveryId] }),
+    index("webhook_deliveries_processed_at_idx").on(t.processedAt),
+  ],
+);
 
-export const patrolRuns = sqliteTable("patrol_runs", {
-  id: text("id").primaryKey(),
-  tenantId: text("tenant_id").notNull(),
-  taskId: text("task_id").notNull(),
-  status: text("status", {
-    enum: ["running", "completed", "failed"],
-  }).notNull(),
-  stats: text("stats"), // JSON，nullable
-  startedAt: integer("started_at", { mode: "timestamp" }).notNull(),
-  finishedAt: integer("finished_at", { mode: "timestamp" }),
-  createdAt: createdAt(),
-});
-
-export const patrolHits = sqliteTable(
-  "patrol_hits",
+/** Sister-system links (QueryJudge / RulePilot / TrafficLab). */
+export const sisterLinks = sqliteTable(
+  "sister_links",
   {
     id: text("id").primaryKey(),
     tenantId: text("tenant_id").notNull(),
-    runId: text("run_id").notNull(),
-    taskId: text("task_id").notNull(),
-    query: text("query").notNull(),
-    rule: text("rule").notNull(),
-    detail: text("detail").notNull(), // JSON
-    caseId: text("case_id"), // null = trust confirm 时未开 case
-    // M6: 命中现场冻结。存量行为 null。
-    snapshotId: text("snapshot_id"),
-    ruleConfig: text("rule_config"), // JSON {ruleConfig, llmThreshold, sampleSize}
-    createdAt: createdAt(),
+    type: text("type", {
+      enum: ["queryjudge", "rulepilot", "trafficlab"],
+    }).notNull(),
+    name: text("name").notNull(),
+    endpoint: text("endpoint"),
+    tokenEncrypted: text("token_encrypted"), // enc:v1: AES-256-GCM
+    configJson: text("config_json"),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
   },
-  (t) => [index("patrol_hits_tenant_created_idx").on(t.tenantId, t.createdAt)],
+  (t) => [index("sister_links_tenant_type_idx").on(t.tenantId, t.type)],
 );
 
 export const playbooks = sqliteTable(
@@ -353,60 +444,13 @@ export const playbooks = sqliteTable(
   (t) => [index("playbooks_tenant_idx").on(t.tenantId)],
 );
 
-export type RegressionRunStatus = "running" | "passed" | "failed" | "error";
-export type RegressionVerdictMethod = "rule_replay" | "llm_diff";
-export type RegressionQjStatus = "pending" | "done" | "failed";
-
-export const regressionRuns = sqliteTable(
-  "regression_runs",
-  {
-    id: text("id").primaryKey(),
-    tenantId: text("tenant_id").notNull(),
-    caseId: text("case_id").notNull(),
-    status: text("status", {
-      enum: ["running", "passed", "failed", "error"],
-    }).notNull(),
-    verdictMethod: text("verdict_method", {
-      enum: ["rule_replay", "llm_diff"],
-    }),
-    baselineSnapshotId: text("baseline_snapshot_id"),
-    candidateSnapshotId: text("candidate_snapshot_id"),
-    verdict: text("verdict"), // JSON，nullable
-    reason: text("reason"), // 基础设施/流程错误原因，nullable
-    qjRoundId: text("qj_round_id"),
-    qjStatus: text("qj_status", {
-      enum: ["pending", "done", "failed"],
-    }),
-    qjMetrics: text("qj_metrics"), // JSON，nullable
-    startedAt: integer("started_at", { mode: "timestamp" }).notNull(),
-    finishedAt: integer("finished_at", { mode: "timestamp" }),
-    createdAt: createdAt(),
-  },
-  (t) => [
-    index("regression_runs_tenant_case_idx").on(t.tenantId, t.caseId),
-  ],
-);
-
-/** Per-tenant QueryJudge integration; `config` is an enc:v1 encrypted JSON. */
-export const qjIntegrations = sqliteTable("qj_integrations", {
-  tenantId: text("tenant_id").primaryKey(),
-  config: text("config").notNull(),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
-
 /** Node runtime's durable job queue; unused (empty) on Cloudflare Queues. */
 export const queueJobs = sqliteTable(
   "queue_jobs",
   {
     id: text("id").primaryKey(),
     queue: text("queue", {
-      enum: [
-        "case-enrich",
-        "case-patrol",
-        "case-attribution",
-        "case-regression",
-      ],
+      enum: ["case-enrich", "case-ingest", "case-attribution"],
     }).notNull(),
     body: text("body").notNull(),
     status: text("status", {

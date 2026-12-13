@@ -4,26 +4,21 @@ export interface EnrichQueueMessage {
   tenantId: string;
 }
 
-/** Body of the CASE_PATROL queue message produced by the patrol dispatcher. */
-export interface PatrolQueueMessage {
-  taskId: string;
-  tenantId: string;
-}
-
-/** Body of the CASE_ATTRIBUTION queue message produced by case.transition. */
-export interface AttributionQueueMessage {
-  caseId: string;
-  tenantId: string;
-}
-
 /**
- * Body of the CASE_REGRESSION queue message produced on pending_regression.
- * A `qjPoll` message is the delayed self-requeue used to poll QueryJudge.
+ * Body of the CASE_INGEST queue message produced by multi-source ingest and
+ * the QueryJudge round-completed webhook. Batch 2 wires the consumers.
  */
-export interface RegressionQueueMessage {
-  caseId: string;
+export interface IngestQueueMessage {
   tenantId: string;
-  runId?: string;
-  qjPoll?: boolean;
-  qjPollAttempts?: number;
+  /** QueryJudge round to pull (webhook path). */
+  roundId?: string;
+  maxScore?: number;
+  projectId?: string;
+  /** Ingest batch already persisted for L1/L2 processing. */
+  batchId?: string;
 }
+
+/** CASE_ATTRIBUTION carries case-level or cluster-level attribution work. */
+export type AttributionQueueMessage =
+  | { kind: "case"; caseId: string; tenantId: string }
+  | { kind: "cluster"; clusterId: string; tenantId: string };

@@ -9,7 +9,7 @@ import UiButton from "../../ui/UiButton.vue";
 import UiInput from "../../ui/UiInput.vue";
 import UiTable from "../../ui/UiTable.vue";
 
-type LlmPurpose = "patrol" | "attribution" | "description" | "regression";
+type LlmPurpose = "attribution" | "embedding" | "clustering";
 type LlmProviderType = "openai_compat" | "workers_ai";
 
 interface LlmProvider {
@@ -27,10 +27,9 @@ interface LlmProvider {
 }
 
 const LLM_PURPOSES: LlmPurpose[] = [
-  "patrol",
   "attribution",
-  "description",
-  "regression",
+  "embedding",
+  "clustering",
 ];
 const LLM_PROVIDER_TYPES: LlmProviderType[] = [
   "openai_compat",
@@ -63,7 +62,7 @@ const formErrorKey = ref<string | null>(null);
 
 const form = reactive({
   name: "",
-  purpose: "patrol" as LlmPurpose,
+  purpose: "attribution" as LlmPurpose,
   type: "openai_compat" as LlmProviderType,
   baseUrl: "",
   model: "",
@@ -125,7 +124,7 @@ function openCreate() {
   editingId.value = null;
   editingHasApiKey.value = false;
   form.name = "";
-  form.purpose = "patrol";
+  form.purpose = "attribution";
   form.type = "openai_compat";
   form.baseUrl = "";
   form.model = "";

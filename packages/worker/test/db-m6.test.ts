@@ -8,9 +8,9 @@ import { beforeAll, describe, it, expect } from "vitest";
 import { eq } from "drizzle-orm";
 import { createDb } from "../src/adapters/cloudflare/db";
 import {
-  patrolHits,
-  qjIntegrations,
-  regressionRuns,
+  problemClusters,
+  sisterLinks,
+  webhookDeliveries,
 } from "@caseloop/core/db/schema";
 import type { Env } from "../src/env";
 
@@ -23,129 +23,112 @@ beforeAll(async () => {
   );
 });
 
-describe("m6 schema", () => {
-  it("regression_runs roundtrips status, JSON fields and nullable columns", async () => {
+describe("governance schema (v2)", () => {
+  it("problem_clusters roundtrips aggregation and nullable attribution fields", async () => {
     const db = createDb(testEnv);
     const id = crypto.randomUUID();
     const tenantId = crypto.randomUUID();
-    const caseId = crypto.randomUUID();
-    const startedAt = new Date();
 
-    await db.insert(regressionRuns).values({
+    await db.insert(problemClusters).values({
       id,
       tenantId,
-      caseId,
-      status: "running",
-      startedAt,
+      clusterKey: `ck_${id}`,
+      title: "品牌缩写未做同义词映射",
+      signalBucket: "low_relevance",
+      affectedPv: 1820,
+      caseCount: 14,
     });
 
     const [row] = await db
       .select()
-      .from(regressionRuns)
-      .where(eq(regressionRuns.id, id));
+      .from(problemClusters)
+      .where(eq(problemClusters.id, id));
     expect(row).toMatchObject({
       id,
       tenantId,
-      caseId,
-      status: "running",
-      verdictMethod: null,
-      baselineSnapshotId: null,
-      candidateSnapshotId: null,
-      verdict: null,
-      reason: null,
-      qjRoundId: null,
-      qjStatus: null,
-      qjMetrics: null,
-      finishedAt: null,
+      status: "open",
+      signalBucket: "low_relevance",
+      rootCauseCategory: null,
+      rootCauseSummary: null,
+      confidence: null,
+      affectedPv: 1820,
+      caseCount: 14,
+      centroidEmbeddingJson: null,
+      assigneeId: null,
+      linkedRulesetVersion: null,
+      linkedExperimentId: null,
     });
-    expect(row.startedAt.getTime()).toBe(
-      Math.floor(startedAt.getTime() / 1000) * 1000,
-    );
 
-    const verdict = JSON.stringify({
-      method: "rule_replay",
-      hits: [{ rule: "zero_results", detail: { count: 0 } }],
-    });
-    const qjMetrics = JSON.stringify({ ndcgAt10: 0.82 });
     await db
-      .update(regressionRuns)
+      .update(problemClusters)
       .set({
-        status: "passed",
-        verdictMethod: "rule_replay",
-        baselineSnapshotId: "snap-before",
-        candidateSnapshotId: "snap-after",
-        verdict,
-        qjRoundId: "round-1",
-        qjStatus: "done",
-        qjMetrics,
-        finishedAt: new Date(),
+        status: "attributed",
+        rootCauseCategory: "synonym",
+        rootCauseSummary: "英文缩写未扩展为中文型号",
+        confidence: 86,
+        linkedRulesetVersion: "rp-main-v13",
+        linkedExperimentId: "exp_101",
       })
-      .where(eq(regressionRuns.id, id));
+      .where(eq(problemClusters.id, id));
 
     const [updated] = await db
       .select()
-      .from(regressionRuns)
-      .where(eq(regressionRuns.id, id));
-    expect(updated.status).toBe("passed");
-    expect(updated.verdictMethod).toBe("rule_replay");
-    expect(updated.qjStatus).toBe("done");
-    expect(updated.finishedAt).not.toBeNull();
-    expect(JSON.parse(updated.verdict ?? "null")).toEqual({
-      method: "rule_replay",
-      hits: [{ rule: "zero_results", detail: { count: 0 } }],
-    });
-    expect(JSON.parse(updated.qjMetrics ?? "null")).toEqual({
-      ndcgAt10: 0.82,
-    });
+      .from(problemClusters)
+      .where(eq(problemClusters.id, id));
+    expect(updated.status).toBe("attributed");
+    expect(updated.rootCauseCategory).toBe("synonym");
+    expect(updated.confidence).toBe(86);
   });
 
-  it("qj_integrations stores one encrypted config row per tenant", async () => {
+  it("webhook_deliveries enforces the composite idempotency key", async () => {
     const db = createDb(testEnv);
     const tenantId = crypto.randomUUID();
-    const config = "enc:v1:iv:ciphertext";
-
-    await db.insert(qjIntegrations).values({ tenantId, config });
-
-    const [row] = await db
-      .select()
-      .from(qjIntegrations)
-      .where(eq(qjIntegrations.tenantId, tenantId));
-    expect(row).toMatchObject({ tenantId, config });
-    expect(row.createdAt).toBeInstanceOf(Date);
-    expect(row.updatedAt).toBeInstanceOf(Date);
+    const row = {
+      tenantId,
+      provider: "rulepilot" as const,
+      deliveryId: "delivery-1",
+      eventType: "ruleset.published",
+      processedAt: new Date(),
+      payloadHash: "a".repeat(64),
+    };
+    await db.insert(webhookDeliveries).values(row);
+    await expect(
+      db.insert(webhookDeliveries).values(row),
+    ).rejects.toThrow();
   });
 
-  it("patrol_hits roundtrips the frozen snapshot and rule config", async () => {
+  it("sister_links stores masked credentials and config JSON", async () => {
     const db = createDb(testEnv);
     const id = crypto.randomUUID();
     const tenantId = crypto.randomUUID();
-    const ruleConfig = JSON.stringify({
-      ruleConfig: { countDropRatio: 0.3 },
-      llmThreshold: 2,
-      sampleSize: 10,
-    });
 
-    await db.insert(patrolHits).values({
+    await db.insert(sisterLinks).values({
       id,
       tenantId,
-      runId: crypto.randomUUID(),
-      taskId: crypto.randomUUID(),
-      query: "蓝牙耳机",
-      rule: "zero_results",
-      detail: JSON.stringify({ count: 0 }),
-      snapshotId: "snap-frozen",
-      ruleConfig,
+      type: "queryjudge",
+      name: "QueryJudge",
+      endpoint: "https://qj.example.com",
+      tokenEncrypted: "enc:v1:iv:ct",
+      configJson: JSON.stringify({
+        project_id: "proj_01",
+        default_max_score: 1.5,
+      }),
     });
 
     const [row] = await db
       .select()
-      .from(patrolHits)
-      .where(eq(patrolHits.id, id));
-    expect(row.snapshotId).toBe("snap-frozen");
-    expect(JSON.parse(row.ruleConfig ?? "null")).toEqual({
-      ruleConfig: { countDropRatio: 0.3 },
-      llmThreshold: 2,
-      sampleSize: 10,
+      .from(sisterLinks)
+      .where(eq(sisterLinks.id, id));
+    expect(row).toMatchObject({
+      id,
+      tenantId,
+      type: "queryjudge",
+      name: "QueryJudge",
+      enabled: true,
+    });
+    expect(JSON.parse(row.configJson ?? "{}")).toEqual({
+      project_id: "proj_01",
+      default_max_score: 1.5,
     });
   });
 });

@@ -28,7 +28,7 @@ describe("nextRun", () => {
     ).toBe("2026-12-09T03:00:00.000Z");
   });
 
-  it("arms both cron timers and stop clears them", () => {
+  it("arms only the snapshot retention timer and stop clears it", () => {
     vi.useFakeTimers();
     const handle = openDatabase(":memory:");
     try {
@@ -39,7 +39,7 @@ describe("nextRun", () => {
         now: () => new Date("2026-12-08T10:07:00Z"),
       });
 
-      expect(vi.getTimerCount()).toBe(2);
+      expect(vi.getTimerCount()).toBe(1);
       scheduler.stop();
       expect(vi.getTimerCount()).toBe(0);
     } finally {

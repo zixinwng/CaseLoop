@@ -9,7 +9,7 @@ import { type AppEnv, services } from "../runtime/context";
 import { actionServices } from "../runtime/services";
 
 // Mirrors case.create's query/description/severity/variant inputs, minus title
-// and source: a webhook report is always source="webhook".
+// and source: a legacy report is mapped to source="feedback".
 const CASE_SEVERITIES = [
   "low",
   "medium",
@@ -69,7 +69,7 @@ webhookRoutes.post("/report", requireAuth, async (c) => {
       },
       actor,
       "case.create",
-      { ...parsed.data, source: "webhook" },
+      { ...parsed.data, source: "feedback" },
     )) as { id: string; deduped?: true };
 
     return c.json(

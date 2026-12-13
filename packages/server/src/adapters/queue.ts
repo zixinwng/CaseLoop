@@ -10,9 +10,8 @@ const DEFAULT_DISPATCH_INTERVAL_MS = 500;
 
 export type DbQueueName =
   | "case-enrich"
-  | "case-patrol"
-  | "case-attribution"
-  | "case-regression";
+  | "case-ingest"
+  | "case-attribution";
 
 /**
  * A bounded execution gate shared by every queue in the process. The queue

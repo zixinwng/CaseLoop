@@ -27,4 +27,20 @@ describe("routes", () => {
       await requireAuthGuard({ path: "/dashboard", fullPath: "/dashboard" } as never),
     ).toEqual({ path: "/login", query: { redirect: "/dashboard" } });
   });
+
+  it("exposes cluster, integration and legacy redirect routes", () => {
+    const home = routes.find((r) => r.name === "home")!;
+    const children = home.children!;
+    const paths = children.map((child) => child.path);
+
+    expect(paths).toContain("clusters");
+    expect(paths).toContain("clusters/:id");
+    expect(paths).toContain("admin/integrations");
+    expect(paths).not.toContain("patrol");
+
+    const legacy = children.find(
+      (child) => child.path === "admin/qj-integration",
+    ) as { redirect?: unknown } | undefined;
+    expect(legacy?.redirect).toBe("/admin/integrations");
+  });
 });

@@ -7,13 +7,15 @@ import {
 import AppLayout from "./layouts/AppLayout.vue";
 import AuditPage from "./pages/admin/AuditPage.vue";
 import ConnectorsPage from "./pages/admin/ConnectorsPage.vue";
+import IntegrationsPage from "./pages/admin/IntegrationsPage.vue";
 import LlmProvidersPage from "./pages/admin/LlmProvidersPage.vue";
 import MembersPage from "./pages/admin/MembersPage.vue";
-import QjIntegrationPage from "./pages/admin/QjIntegrationPage.vue";
 import TokensPage from "./pages/admin/TokensPage.vue";
 import TrustPage from "./pages/admin/TrustPage.vue";
 import CaseDetailPage from "./pages/CaseDetailPage.vue";
 import CasesPage from "./pages/CasesPage.vue";
+import ClusterDetailPage from "./pages/ClusterDetailPage.vue";
+import ClustersPage from "./pages/ClustersPage.vue";
 import DashboardPage from "./pages/DashboardPage.vue";
 import ForbiddenPage from "./pages/ForbiddenPage.vue";
 import LandingPage from "./pages/LandingPage.vue";
@@ -50,6 +52,16 @@ export const routes = [
         component: CaseDetailPage,
       },
       {
+        path: "clusters",
+        name: "clusters",
+        component: ClustersPage,
+      },
+      {
+        path: "clusters/:id",
+        name: "cluster-detail",
+        component: ClusterDetailPage,
+      },
+      {
         path: "report",
         name: "report",
         component: ReportPage,
@@ -65,9 +77,13 @@ export const routes = [
         component: LlmProvidersPage,
       },
       {
+        path: "admin/integrations",
+        name: "admin-integrations",
+        component: IntegrationsPage,
+      },
+      {
         path: "admin/qj-integration",
-        name: "admin-qj-integration",
-        component: QjIntegrationPage,
+        redirect: "/admin/integrations",
       },
       {
         path: "admin/members",

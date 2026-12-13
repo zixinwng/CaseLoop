@@ -7,8 +7,7 @@ import { ApiError } from "../api/client";
 import UiButton from "../ui/UiButton.vue";
 import UiCard from "../ui/UiCard.vue";
 import UiInput from "../ui/UiInput.vue";
-
-type CaseSeverity = "low" | "medium" | "high" | "critical";
+import { buildCaseCreateInput, type CaseSeverity } from "../utils/cases";
 
 interface CreatedCase {
   id: string;
@@ -36,6 +35,10 @@ const KNOWN_ERRORS = new Set([
 const query = ref("");
 const description = ref("");
 const severity = ref<CaseSeverity | "">("");
+const variantKey = ref("");
+const affectedPv = ref("0");
+const experimentId = ref("");
+const symptomTags = ref("");
 const submitting = ref(false);
 const errorKey = ref<string | null>(null);
 
@@ -55,18 +58,17 @@ async function submit() {
   errorKey.value = null;
   try {
     // The web form is a manual report; it does not create a separate source.
-    const input: Record<string, string> = {
+    const input = buildCaseCreateInput({
       query: trimmedQuery,
-      source: "manual",
-    };
-    const trimmedDescription = description.value.trim();
-    if (trimmedDescription !== "") {
-      input.description = trimmedDescription;
-    }
-    const chosenSeverity = severity.value;
-    if (chosenSeverity !== "") {
-      input.severity = chosenSeverity;
-    }
+      severity: severity.value === "" ? "medium" : severity.value,
+      title: "",
+      description: description.value,
+      variantKey: variantKey.value,
+      affectedPv: Number(affectedPv.value) || 0,
+      experimentId: experimentId.value,
+      symptomTags: symptomTags.value,
+    });
+    input.source = "manual";
 
     const created = await apiAction<CreatedCase>("case.create", input);
     await router.push({
@@ -136,6 +138,55 @@ async function submit() {
           </select>
         </div>
 
+        <div class="form-row">
+          <div class="field">
+            <label for="report-variant-key">
+              {{ t("page.report.form.variantKey") }}
+            </label>
+            <UiInput
+              id="report-variant-key"
+              v-model="variantKey"
+              :placeholder="t('page.report.form.variantKeyPlaceholder')"
+              :disabled="submitting"
+            />
+          </div>
+          <div class="field">
+            <label for="report-affected-pv">
+              {{ t("page.report.form.affectedPv") }}
+            </label>
+            <UiInput
+              id="report-affected-pv"
+              v-model="affectedPv"
+              :placeholder="t('page.report.form.affectedPvPlaceholder')"
+              :disabled="submitting"
+            />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label for="report-experiment">
+              {{ t("page.report.form.experimentId") }}
+            </label>
+            <UiInput
+              id="report-experiment"
+              v-model="experimentId"
+              :placeholder="t('page.report.form.experimentIdPlaceholder')"
+              :disabled="submitting"
+            />
+          </div>
+          <div class="field">
+            <label for="report-tags">
+              {{ t("page.report.form.symptomTags") }}
+            </label>
+            <UiInput
+              id="report-tags"
+              v-model="symptomTags"
+              :placeholder="t('page.report.form.symptomTagsPlaceholder')"
+              :disabled="submitting"
+            />
+          </div>
+        </div>
+
         <p v-if="errorKey" class="page-alert" role="alert">
           {{ t(errorKey) }}
         </p>
@@ -184,6 +235,12 @@ async function submit() {
 .report-form {
   display: grid;
   gap: 0.9rem;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.75rem;
 }
 
 .field {

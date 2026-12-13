@@ -4,11 +4,20 @@ import { useI18n } from "vue-i18n";
 import { RouterLink, useRouter } from "vue-router";
 import { apiAction } from "../api/actions";
 import { ApiError } from "../api/client";
+import { importCases, type ImportResponse } from "../api/governance";
+import { useAuthStore } from "../stores/auth";
 import UiBadge from "../ui/UiBadge.vue";
 import UiButton from "../ui/UiButton.vue";
 import UiCard from "../ui/UiCard.vue";
 import UiInput from "../ui/UiInput.vue";
 import UiTable from "../ui/UiTable.vue";
+import {
+  buildCaseCreateInput,
+  detectImportFormat,
+  summarizeImport,
+  validateImportFile,
+  type CaseSeverity,
+} from "../utils/cases";
 
 const CASE_STATUSES = [
   "new",
@@ -27,10 +36,17 @@ const CASE_SOURCES = [
   "csv_import",
 ] as const;
 const CASE_SEVERITIES = ["low", "medium", "high", "critical"] as const;
+const SIGNAL_TYPES = [
+  "zero_result",
+  "low_relevance",
+  "low_ctr",
+  "feedback",
+  "other",
+] as const;
 
 type CaseStatus = (typeof CASE_STATUSES)[number];
 type CaseSource = (typeof CASE_SOURCES)[number];
-type CaseSeverity = (typeof CASE_SEVERITIES)[number];
+type SignalType = (typeof SIGNAL_TYPES)[number];
 
 interface CaseRow {
   id: string;
@@ -40,6 +56,12 @@ interface CaseRow {
   source: CaseSource;
   status: CaseStatus;
   severity: CaseSeverity;
+  signalType: SignalType;
+  affectedPv: number;
+  clusterId: string | null;
+  assigneeId: string | null;
+  variantKey: string | null;
+  experimentId: string | null;
   createdAt: string;
   updatedAt: string;
   deduped?: boolean;
@@ -52,16 +74,24 @@ interface CaseListOutput {
 
 const { t, locale } = useI18n();
 const router = useRouter();
+const auth = useAuthStore();
 
 const statusFilter = ref<CaseStatus | "">("");
 const sourceFilter = ref<CaseSource | "">("");
 const severityFilter = ref<CaseSeverity | "">("");
+const signalTypeFilter = ref<SignalType | "">("");
+const clusterFilter = ref("");
+const assigneeFilter = ref("");
+const variantKeyFilter = ref("");
+
 const rows = ref<CaseRow[]>([]);
 const nextCursor = ref<string | null>(null);
 const loading = ref(false);
 const exporting = ref(false);
 const errorKey = ref<string | null>(null);
 const noticeKey = ref<string | null>(null);
+
+const canWrite = computed(() => auth.role !== "viewer");
 
 const createOpen = ref(false);
 const createSubmitting = ref(false);
@@ -71,16 +101,39 @@ const createForm = reactive({
   title: "",
   description: "",
   severity: "medium" as CaseSeverity,
+  variantKey: "",
+  affectedPv: "0",
+  experimentId: "",
+  symptomTags: "",
 });
 const dedupedCase = ref<{ id: string; query: string } | null>(null);
 
-const KNOWN_ERRORS = new Set(["forbidden", "invalid_params", "not_found"]);
+const importOpen = ref(false);
+const importFileName = ref("");
+const importContent = ref("");
+const importFormat = ref<"csv" | "jsonl" | null>(null);
+const importPreviewText = ref("");
+const importFileErrorKey = ref<string | null>(null);
+const importErrorKey = ref<string | null>(null);
+const importSubmitting = ref(false);
+const importResult = ref<ImportResponse | null>(null);
+const importCommitted = ref<ImportResponse | null>(null);
+
+const KNOWN_ERRORS = new Set([
+  "forbidden",
+  "invalid_params",
+  "not_found",
+  "batch_too_large",
+]);
 
 const columns = computed(() => [
   { key: "query", label: t("page.cases.columns.query") },
   { key: "status", label: t("page.cases.columns.status") },
   { key: "severity", label: t("page.cases.columns.severity") },
   { key: "source", label: t("page.cases.columns.source") },
+  { key: "signalType", label: t("page.cases.columns.signalType") },
+  { key: "affectedPv", label: t("page.cases.columns.affectedPv") },
+  { key: "clusterId", label: t("page.cases.columns.cluster") },
   { key: "createdAt", label: t("page.cases.columns.createdAt") },
 ]);
 
@@ -100,6 +153,13 @@ const severityTone: Record<CaseSeverity, "neutral" | "accent" | "warning" | "dan
   high: "warning",
   critical: "danger",
 };
+
+const importSummary = computed(() =>
+  importResult.value === null ? null : summarizeImport(importResult.value),
+);
+const committedSummary = computed(() =>
+  importCommitted.value === null ? null : summarizeImport(importCommitted.value),
+);
 
 function errorKeyFor(error: unknown): string {
   if (error instanceof ApiError && KNOWN_ERRORS.has(error.code)) {
@@ -122,11 +182,17 @@ function listInput(cursor: string | null): Record<string, string> {
   if (statusFilter.value !== "") input.status = statusFilter.value;
   if (sourceFilter.value !== "") input.source = sourceFilter.value;
   if (severityFilter.value !== "") input.severity = severityFilter.value;
+  if (signalTypeFilter.value !== "") input.signalType = signalTypeFilter.value;
+  if (clusterFilter.value.trim() !== "") input.clusterId = clusterFilter.value.trim();
+  if (assigneeFilter.value.trim() !== "") input.assigneeId = assigneeFilter.value.trim();
+  if (variantKeyFilter.value.trim() !== "") {
+    input.variantKey = variantKeyFilter.value.trim();
+  }
   if (cursor !== null) input.cursor = cursor;
   return input;
 }
 
-async function load(reset: boolean) {
+async function load(reset: boolean): Promise<void> {
   if (loading.value) return;
 
   loading.value = true;
@@ -145,51 +211,60 @@ async function load(reset: boolean) {
   }
 }
 
-function applyFilters() {
+function applyFilters(): void {
   noticeKey.value = null;
   void load(true);
 }
 
-function resetFilters() {
+function resetFilters(): void {
   statusFilter.value = "";
   sourceFilter.value = "";
   severityFilter.value = "";
+  signalTypeFilter.value = "";
+  clusterFilter.value = "";
+  assigneeFilter.value = "";
+  variantKeyFilter.value = "";
   applyFilters();
 }
 
 /** Awaiting attribution is exactly status=triaged: triaged ⟺ no confirmed attribution. */
-function filterAwaitingAttribution() {
+function filterAwaitingAttribution(): void {
   statusFilter.value = "triaged";
   applyFilters();
 }
 
-function loadMore() {
+function loadMore(): void {
   if (nextCursor.value !== null) {
     void load(false);
   }
 }
 
-function openCreate() {
+function openCreate(): void {
   createForm.query = "";
   createForm.title = "";
   createForm.description = "";
   createForm.severity = "medium";
+  createForm.variantKey = "";
+  createForm.affectedPv = "0";
+  createForm.experimentId = "";
+  createForm.symptomTags = "";
   createErrorKey.value = null;
   dedupedCase.value = null;
   createOpen.value = true;
 }
 
-function closeCreate() {
+function closeCreate(): void {
   if (createSubmitting.value) return;
   createOpen.value = false;
 }
 
-function openCase(id: string) {
+function openCase(id: string): void {
   createOpen.value = false;
+  importOpen.value = false;
   void router.push({ name: "case-detail", params: { id } });
 }
 
-function onTableClick(event: MouseEvent) {
+function onTableClick(event: MouseEvent): void {
   const target = event.target;
   if (!(target instanceof Element)) return;
   if (target.closest("a, button, input, select, textarea")) return;
@@ -205,7 +280,7 @@ function onTableClick(event: MouseEvent) {
   if (row !== undefined) openCase(row.id);
 }
 
-async function exportCases() {
+async function exportCases(): Promise<void> {
   if (exporting.value) return;
   exporting.value = true;
   errorKey.value = null;
@@ -240,7 +315,7 @@ async function exportCases() {
   }
 }
 
-async function submitCreate() {
+async function submitCreate(): Promise<void> {
   if (createSubmitting.value) return;
   const query = createForm.query.trim();
   if (query === "") return;
@@ -249,14 +324,16 @@ async function submitCreate() {
   createErrorKey.value = null;
   dedupedCase.value = null;
   try {
-    const input: Record<string, string> = {
+    const input = buildCaseCreateInput({
       query,
       severity: createForm.severity,
-    };
-    const title = createForm.title.trim();
-    const description = createForm.description.trim();
-    if (title !== "") input.title = title;
-    if (description !== "") input.description = description;
+      title: createForm.title,
+      description: createForm.description,
+      variantKey: createForm.variantKey,
+      affectedPv: Number(createForm.affectedPv) || 0,
+      experimentId: createForm.experimentId,
+      symptomTags: createForm.symptomTags,
+    });
 
     const result = await apiAction<CaseRow>("case.create", input);
     if (result.deduped === true) {
@@ -271,6 +348,117 @@ async function submitCreate() {
     createErrorKey.value = errorKeyFor(error);
   } finally {
     createSubmitting.value = false;
+  }
+}
+
+function openImport(): void {
+  importFileName.value = "";
+  importContent.value = "";
+  importFormat.value = null;
+  importPreviewText.value = "";
+  importFileErrorKey.value = null;
+  importErrorKey.value = null;
+  importResult.value = null;
+  importCommitted.value = null;
+  importOpen.value = true;
+}
+
+function closeImport(): void {
+  if (importSubmitting.value) return;
+  importOpen.value = false;
+}
+
+async function onImportFile(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (file === undefined) return;
+
+  importFileName.value = file.name;
+  importFormat.value = detectImportFormat(file.name);
+  importResult.value = null;
+  importCommitted.value = null;
+  importErrorKey.value = null;
+  importContent.value = "";
+  importPreviewText.value = "";
+
+  const tooLarge = validateImportFile(file.size);
+  if (tooLarge !== null) {
+    importFileErrorKey.value = tooLarge;
+    return;
+  }
+  if (importFormat.value === null) {
+    importFileErrorKey.value = "page.cases.import.errors.unsupported";
+    return;
+  }
+
+  const content = await file.text().catch(() => null);
+  if (content === null) {
+    importFileErrorKey.value = "page.cases.import.errors.readFailed";
+    return;
+  }
+  const rowCount =
+    importFormat.value === "jsonl"
+      ? content.split(/\r?\n/u).filter((line) => line.trim() !== "").length
+      : undefined;
+  const limitError = validateImportFile(file.size, {
+    ...(rowCount === undefined ? {} : { rowCount }),
+  });
+  if (limitError !== null) {
+    importFileErrorKey.value = limitError;
+    return;
+  }
+
+  importFileErrorKey.value = null;
+  importContent.value = content;
+  importPreviewText.value = content.split(/\r?\n/u).slice(0, 8).join("\n");
+}
+
+async function runDryRun(): Promise<void> {
+  if (importSubmitting.value || importFormat.value === null) return;
+  if (importContent.value.trim() === "") {
+    importFileErrorKey.value = "page.cases.import.errors.empty";
+    return;
+  }
+
+  importSubmitting.value = true;
+  importErrorKey.value = null;
+  importCommitted.value = null;
+  try {
+    importResult.value = await importCases({
+      format: importFormat.value,
+      content: importContent.value,
+      dry_run: true,
+    });
+  } catch (error) {
+    importErrorKey.value = errorKeyFor(error);
+  } finally {
+    importSubmitting.value = false;
+  }
+}
+
+async function commitImport(): Promise<void> {
+  if (importSubmitting.value || importFormat.value === null) return;
+  const dryRun = importResult.value;
+  if (dryRun === null || dryRun.valid === 0) return;
+
+  importSubmitting.value = true;
+  importErrorKey.value = null;
+  try {
+    importCommitted.value = await importCases({
+      format: importFormat.value,
+      content: importContent.value,
+      dry_run: false,
+      // Invalid rows were already surfaced by the dry run; commit the valid
+      // ones instead of failing the whole batch.
+      skip_invalid: dryRun.invalid > 0,
+    });
+    importResult.value = null;
+    noticeKey.value = "page.cases.notices.imported";
+    await load(true);
+  } catch (error) {
+    importErrorKey.value = errorKeyFor(error);
+  } finally {
+    importSubmitting.value = false;
   }
 }
 
@@ -295,13 +483,14 @@ onMounted(() => {
           :disabled="loading || exporting"
           @click="exportCases"
         >
-          {{
-            exporting
-              ? t("page.cases.exporting")
-              : t("page.cases.export")
-          }}
+          {{ exporting ? t("page.cases.exporting") : t("page.cases.export") }}
         </UiButton>
-        <UiButton @click="openCreate">{{ t("page.cases.create") }}</UiButton>
+        <UiButton v-if="canWrite" variant="secondary" @click="openImport">
+          {{ t("page.cases.import.open") }}
+        </UiButton>
+        <UiButton v-if="canWrite" @click="openCreate">
+          {{ t("page.cases.create") }}
+        </UiButton>
       </div>
     </header>
 
@@ -309,12 +498,7 @@ onMounted(() => {
       <form class="filters" @submit.prevent="applyFilters">
         <div class="field">
           <label for="cases-status">{{ t("page.cases.filters.status") }}</label>
-          <select
-            id="cases-status"
-            v-model="statusFilter"
-            class="ui-select"
-            :disabled="loading"
-          >
+          <select id="cases-status" v-model="statusFilter" class="ui-select" :disabled="loading">
             <option value="">{{ t("page.cases.filters.all") }}</option>
             <option v-for="status in CASE_STATUSES" :key="status" :value="status">
               {{ t(`case.status.${status}`) }}
@@ -323,12 +507,7 @@ onMounted(() => {
         </div>
         <div class="field">
           <label for="cases-source">{{ t("page.cases.filters.source") }}</label>
-          <select
-            id="cases-source"
-            v-model="sourceFilter"
-            class="ui-select"
-            :disabled="loading"
-          >
+          <select id="cases-source" v-model="sourceFilter" class="ui-select" :disabled="loading">
             <option value="">{{ t("page.cases.filters.all") }}</option>
             <option v-for="source in CASE_SOURCES" :key="source" :value="source">
               {{ t(`case.source.${source}`) }}
@@ -336,24 +515,49 @@ onMounted(() => {
           </select>
         </div>
         <div class="field">
-          <label for="cases-severity">
-            {{ t("page.cases.filters.severity") }}
-          </label>
-          <select
-            id="cases-severity"
-            v-model="severityFilter"
-            class="ui-select"
-            :disabled="loading"
-          >
+          <label for="cases-severity">{{ t("page.cases.filters.severity") }}</label>
+          <select id="cases-severity" v-model="severityFilter" class="ui-select" :disabled="loading">
             <option value="">{{ t("page.cases.filters.all") }}</option>
-            <option
-              v-for="severity in CASE_SEVERITIES"
-              :key="severity"
-              :value="severity"
-            >
+            <option v-for="severity in CASE_SEVERITIES" :key="severity" :value="severity">
               {{ t(`case.severity.${severity}`) }}
             </option>
           </select>
+        </div>
+        <div class="field">
+          <label for="cases-signal">{{ t("page.cases.filters.signalType") }}</label>
+          <select id="cases-signal" v-model="signalTypeFilter" class="ui-select" :disabled="loading">
+            <option value="">{{ t("page.cases.filters.all") }}</option>
+            <option v-for="signal in SIGNAL_TYPES" :key="signal" :value="signal">
+              {{ t(`case.signalType.${signal}`) }}
+            </option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cases-cluster">{{ t("page.cases.filters.cluster") }}</label>
+          <UiInput
+            id="cases-cluster"
+            v-model="clusterFilter"
+            :placeholder="t('page.cases.filters.clusterPlaceholder')"
+            :disabled="loading"
+          />
+        </div>
+        <div class="field">
+          <label for="cases-assignee">{{ t("page.cases.filters.assignee") }}</label>
+          <UiInput
+            id="cases-assignee"
+            v-model="assigneeFilter"
+            :placeholder="t('page.cases.filters.assigneePlaceholder')"
+            :disabled="loading"
+          />
+        </div>
+        <div class="field">
+          <label for="cases-variant">{{ t("page.cases.filters.variantKey") }}</label>
+          <UiInput
+            id="cases-variant"
+            v-model="variantKeyFilter"
+            :placeholder="t('page.cases.filters.variantKeyPlaceholder')"
+            :disabled="loading"
+          />
         </div>
         <div class="filters__preset">
           <button
@@ -368,11 +572,7 @@ onMounted(() => {
           </button>
         </div>
         <div class="filters__actions">
-          <UiButton
-            variant="secondary"
-            :disabled="loading"
-            @click="resetFilters"
-          >
+          <UiButton variant="secondary" :disabled="loading" @click="resetFilters">
             {{ t("page.cases.filters.reset") }}
           </UiButton>
           <UiButton type="submit" :disabled="loading">
@@ -382,12 +582,8 @@ onMounted(() => {
       </form>
     </UiCard>
 
-    <p v-if="errorKey" class="page-alert" role="alert">
-      {{ t(errorKey) }}
-    </p>
-    <p v-if="noticeKey" class="page-notice" role="status">
-      {{ t(noticeKey) }}
-    </p>
+    <p v-if="errorKey" class="page-alert" role="alert">{{ t(errorKey) }}</p>
+    <p v-if="noticeKey" class="page-notice" role="status">{{ t(noticeKey) }}</p>
 
     <div class="cases-table" @click="onTableClick">
       <UiTable
@@ -396,25 +592,38 @@ onMounted(() => {
         :empty-text="loading ? t('page.cases.loading') : t('page.cases.empty')"
       >
         <template #cell-query="{ row }">
-          <RouterLink
-            class="case-link"
-            :to="{ name: 'case-detail', params: { id: row.id } }"
-          >
+          <RouterLink class="case-link" :to="{ name: 'case-detail', params: { id: row.id } }">
             {{ row.query }}
           </RouterLink>
         </template>
         <template #cell-status="{ row }">
-          <UiBadge :tone="statusTone[row.status]">
+          <UiBadge :tone="statusTone[row.status as CaseStatus]">
             {{ t(`case.status.${row.status}`) }}
           </UiBadge>
         </template>
         <template #cell-severity="{ row }">
-          <UiBadge :tone="severityTone[row.severity]">
+          <UiBadge :tone="severityTone[row.severity as CaseSeverity]">
             {{ t(`case.severity.${row.severity}`) }}
           </UiBadge>
         </template>
         <template #cell-source="{ row }">
           {{ t(`case.source.${row.source}`) }}
+        </template>
+        <template #cell-signalType="{ row }">
+          {{ row.signalType ? t(`case.signalType.${row.signalType}`) : "—" }}
+        </template>
+        <template #cell-affectedPv="{ row }">
+          <span class="mono">{{ row.affectedPv ?? 0 }}</span>
+        </template>
+        <template #cell-clusterId="{ row }">
+          <RouterLink
+            v-if="row.clusterId"
+            class="cluster-link"
+            :to="{ name: 'cluster-detail', params: { id: row.clusterId } }"
+          >
+            {{ row.clusterId }}
+          </RouterLink>
+          <span v-else class="muted">—</span>
         </template>
         <template #cell-createdAt="{ value }">
           {{ formatDate(String(value)) }}
@@ -430,12 +639,7 @@ onMounted(() => {
 
     <Teleport to="body">
       <div v-if="createOpen" class="modal-backdrop" @click.self="closeCreate">
-        <div
-          class="modal"
-          role="dialog"
-          aria-modal="true"
-          :aria-label="t('page.cases.createTitle')"
-        >
+        <div class="modal" role="dialog" aria-modal="true" :aria-label="t('page.cases.createTitle')">
           <header class="modal__header">
             <h2>{{ t("page.cases.createTitle") }}</h2>
             <UiButton variant="ghost" @click="closeCreate">
@@ -481,9 +685,7 @@ onMounted(() => {
                 />
               </div>
               <div class="field">
-                <label for="case-description">
-                  {{ t("page.cases.form.description") }}
-                </label>
+                <label for="case-description">{{ t("page.cases.form.description") }}</label>
                 <textarea
                   id="case-description"
                   v-model="createForm.description"
@@ -493,24 +695,58 @@ onMounted(() => {
                   rows="3"
                 />
               </div>
-              <div class="field">
-                <label for="case-severity">
-                  {{ t("page.cases.form.severity") }}
-                </label>
-                <select
-                  id="case-severity"
-                  v-model="createForm.severity"
-                  class="ui-select"
-                  :disabled="createSubmitting"
-                >
-                  <option
-                    v-for="severity in CASE_SEVERITIES"
-                    :key="severity"
-                    :value="severity"
+              <div class="form-row">
+                <div class="field">
+                  <label for="case-severity">{{ t("page.cases.form.severity") }}</label>
+                  <select
+                    id="case-severity"
+                    v-model="createForm.severity"
+                    class="ui-select"
+                    :disabled="createSubmitting"
                   >
-                    {{ t(`case.severity.${severity}`) }}
-                  </option>
-                </select>
+                    <option v-for="severity in CASE_SEVERITIES" :key="severity" :value="severity">
+                      {{ t(`case.severity.${severity}`) }}
+                    </option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="case-affected-pv">{{ t("page.cases.form.affectedPv") }}</label>
+                  <UiInput
+                    id="case-affected-pv"
+                    v-model="createForm.affectedPv"
+                    :placeholder="t('page.cases.form.affectedPvPlaceholder')"
+                    :disabled="createSubmitting"
+                  />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="field">
+                  <label for="case-variant-key">{{ t("page.cases.form.variantKey") }}</label>
+                  <UiInput
+                    id="case-variant-key"
+                    v-model="createForm.variantKey"
+                    :placeholder="t('page.cases.form.variantKeyPlaceholder')"
+                    :disabled="createSubmitting"
+                  />
+                </div>
+                <div class="field">
+                  <label for="case-experiment">{{ t("page.cases.form.experimentId") }}</label>
+                  <UiInput
+                    id="case-experiment"
+                    v-model="createForm.experimentId"
+                    :placeholder="t('page.cases.form.experimentIdPlaceholder')"
+                    :disabled="createSubmitting"
+                  />
+                </div>
+              </div>
+              <div class="field">
+                <label for="case-tags">{{ t("page.cases.form.symptomTags") }}</label>
+                <UiInput
+                  id="case-tags"
+                  v-model="createForm.symptomTags"
+                  :placeholder="t('page.cases.form.symptomTagsPlaceholder')"
+                  :disabled="createSubmitting"
+                />
               </div>
 
               <p v-if="createErrorKey" class="page-alert" role="alert">
@@ -518,27 +754,140 @@ onMounted(() => {
               </p>
 
               <footer class="modal__footer">
-                <UiButton
-                  variant="secondary"
-                  :disabled="createSubmitting"
-                  @click="closeCreate"
-                >
+                <UiButton variant="secondary" :disabled="createSubmitting" @click="closeCreate">
                   {{ t("page.cases.cancel") }}
                 </UiButton>
                 <UiButton
                   type="submit"
                   :disabled="createSubmitting || createForm.query.trim() === ''"
                 >
-                  {{
-                    createSubmitting
-                      ? t("page.cases.creating")
-                      : t("page.cases.submitCreate")
-                  }}
+                  {{ createSubmitting ? t("page.cases.creating") : t("page.cases.submitCreate") }}
                 </UiButton>
               </footer>
             </form>
           </template>
         </div>
+      </div>
+
+      <div v-if="importOpen" class="drawer-backdrop" @click.self="closeImport">
+        <aside class="drawer" role="dialog" aria-modal="true" :aria-label="t('page.cases.import.title')">
+          <header class="drawer__header">
+            <div>
+              <h2>{{ t("page.cases.import.title") }}</h2>
+              <p class="modal__subtitle">{{ t("page.cases.import.subtitle") }}</p>
+            </div>
+            <UiButton variant="ghost" @click="closeImport">
+              {{ t("page.cases.close") }}
+            </UiButton>
+          </header>
+
+          <div class="drawer__body">
+            <label class="file-input">
+              <span>{{ t("page.cases.import.file") }}</span>
+              <input
+                type="file"
+                accept=".csv,.jsonl,.ndjson,text/csv,application/jsonl"
+                :disabled="importSubmitting"
+                @change="onImportFile"
+              />
+            </label>
+
+            <p v-if="importFileName" class="admin-hint">
+              {{
+                t("page.cases.import.selected", {
+                  name: importFileName,
+                  format: importFormat?.toUpperCase() ?? "—",
+                })
+              }}
+            </p>
+            <p v-if="importFileErrorKey" class="page-alert" role="alert">
+              {{ t(importFileErrorKey) }}
+            </p>
+
+            <pre v-if="importPreviewText" class="file-preview">{{ importPreviewText }}</pre>
+
+            <div class="drawer__actions">
+              <UiButton
+                variant="secondary"
+                :disabled="importSubmitting || importContent === ''"
+                @click="runDryRun"
+              >
+                {{
+                  importSubmitting
+                    ? t("page.cases.import.running")
+                    : t("page.cases.import.dryRun")
+                }}
+              </UiButton>
+            </div>
+
+            <p v-if="importErrorKey" class="page-alert" role="alert">
+              {{ t(importErrorKey) }}
+            </p>
+
+            <div v-if="importResult && importSummary" class="import-result">
+              <p class="page-notice" role="status">
+                {{ t(importSummary.key, importSummary.params) }}
+              </p>
+              <table v-if="importResult.issues.length > 0" class="issues">
+                <thead>
+                  <tr>
+                    <th>{{ t("page.cases.import.issues.line") }}</th>
+                    <th>{{ t("page.cases.import.issues.field") }}</th>
+                    <th>{{ t("page.cases.import.issues.message") }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(issue, index) in importResult.issues.slice(0, 20)" :key="index">
+                    <td>{{ issue.line }}</td>
+                    <td>{{ issue.field ?? "—" }}</td>
+                    <td>{{ issue.message }}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <table v-if="importResult.preview && importResult.preview.length > 0" class="issues">
+                <thead>
+                  <tr>
+                    <th>{{ t("page.cases.import.preview.query") }}</th>
+                    <th>{{ t("page.cases.import.preview.signal") }}</th>
+                    <th>{{ t("page.cases.import.preview.severity") }}</th>
+                    <th>{{ t("page.cases.import.preview.affectedPv") }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(row, index) in importResult.preview" :key="index">
+                    <td>{{ row.query }}</td>
+                    <td>{{ row.signal_type ?? "—" }}</td>
+                    <td>{{ row.severity ?? "—" }}</td>
+                    <td>{{ row.affected_pv ?? 0 }}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="drawer__actions">
+                <UiButton
+                  :disabled="importSubmitting || importResult.valid === 0"
+                  @click="commitImport"
+                >
+                  {{
+                    importSubmitting
+                      ? t("page.cases.import.committing")
+                      : t("page.cases.import.commit")
+                  }}
+                </UiButton>
+              </div>
+            </div>
+
+            <div v-if="importCommitted && committedSummary" class="import-result">
+              <p class="page-notice" role="status">
+                {{ t(committedSummary.key, committedSummary.params) }}
+              </p>
+              <div class="drawer__actions">
+                <UiButton variant="secondary" @click="closeImport">
+                  {{ t("page.cases.import.done") }}
+                </UiButton>
+              </div>
+            </div>
+          </div>
+        </aside>
       </div>
     </Teleport>
   </section>
@@ -571,6 +920,7 @@ onMounted(() => {
 
 .cases-page__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
@@ -603,7 +953,7 @@ onMounted(() => {
 
 .filters .field {
   flex: 1;
-  min-width: 160px;
+  min-width: 150px;
 }
 
 .field {
@@ -703,6 +1053,20 @@ onMounted(() => {
   text-decoration: underline;
 }
 
+.cluster-link {
+  color: var(--accent);
+  font-size: 0.82rem;
+  text-decoration: none;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.muted {
+  color: var(--fg-muted);
+}
+
 .load-more {
   display: flex;
   justify-content: center;
@@ -719,7 +1083,9 @@ onMounted(() => {
 }
 
 .modal {
-  width: min(440px, 100%);
+  width: min(560px, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
   padding: 1.25rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -727,14 +1093,16 @@ onMounted(() => {
   box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
 }
 
-.modal__header {
+.modal__header,
+.drawer__header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
 }
 
-.modal__header h2 {
+.modal__header h2,
+.drawer__header h2 {
   margin: 0;
   font-size: 1.1rem;
 }
@@ -746,7 +1114,8 @@ onMounted(() => {
   line-height: 1.5;
 }
 
-.modal__footer {
+.modal__footer,
+.drawer__actions {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
@@ -756,5 +1125,83 @@ onMounted(() => {
 .create-form {
   display: grid;
   gap: 0.9rem;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.75rem;
+}
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(0 0 0 / 45%);
+}
+
+.drawer {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  height: 100%;
+  padding: 1.25rem;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: -18px 0 50px rgb(0 0 0 / 35%);
+}
+
+.drawer__body {
+  overflow-y: auto;
+  padding-top: 1rem;
+}
+
+.file-input {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--fg-muted);
+  font-size: 0.85rem;
+}
+
+.admin-hint {
+  margin: 0.5rem 0 0;
+  color: var(--fg-muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.file-preview {
+  max-height: 10rem;
+  overflow: auto;
+  margin: 0.75rem 0 0;
+  padding: 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+}
+
+.import-result {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.issues {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.issues th,
+.issues td {
+  padding: 0.35rem 0.4rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
 }
 </style>

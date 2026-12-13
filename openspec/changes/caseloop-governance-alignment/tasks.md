@@ -138,38 +138,38 @@
 ## Batch 4 — Web UI 升级与全量回归
 
 ### 4.1 路由与导航（Red → Green）
-- [ ] 4.1.1 Red：更新 `packages/web/src/router.test.ts`，断言 `/clusters`、`/clusters/:id`、`/admin/integrations` 存在，`/patrol` 不存在，`/admin/qj-integration` 重定向；确认失败。
-- [ ] 4.1.2 Green：更新 `router.ts` 与 `AppLayout.vue` 导航；复跑 web 测试。
+- [x] 4.1.1 Red：更新 `packages/web/src/router.test.ts`，断言 `/clusters`、`/clusters/:id`、`/admin/integrations` 存在，`/patrol` 不存在，`/admin/qj-integration` 重定向；确认失败。
+- [x] 4.1.2 Green：更新 `router.ts` 与 `AppLayout.vue` 导航；复跑 web 测试。
 
 ### 4.2 页面实现（Red → Green）
-- [ ] 4.2.1 Red：更新 `utils/dashboard.test.ts` 与新增集群工具测试，覆盖排序、过滤、合并选择、指标映射；确认失败。
-- [ ] 4.2.2 Green：实现 `/dashboard` 治理总览，移除巡检命中卡；复跑测试。
-- [ ] 4.2.3 Green：实现 `/clusters` 列表、筛选、多选合并与确认；补组件/工具测试。
-- [ ] 4.2.4 Green：实现 `/clusters/:id` 详情、根因面板、代表 Query、拆簇、关联徽标、负责人、事件时间线；补测试。
-- [ ] 4.2.5 Green：升级 `/cases`：导入抽屉、dry-run 预览、新过滤、新建字段；补测试。
-- [ ] 4.2.6 Green：升级 `/cases/:id`：仅用 `allowed_transitions[]`、负责人、所属簇跳转/移簇、关联徽标；删除回归卡片；补测试。
-- [ ] 4.2.7 Green：升级 `/report`：`variant_key`、`experiment_id`、`symptom_tags`、`affected_pv`；补测试。
-- [ ] 4.2.8 Green：新增 `/admin/integrations`，保留 `/admin/qj-integration` 重定向；升级 LLM Provider 用途；补测试。
-- [ ] 4.2.9 Green：更新 `locales/zh-CN.ts` 与所有新页面文案；运行 `pnpm --filter web test`。
-- [ ] 4.2.10 为关键页面补状态覆盖：loading、empty、error、403、viewer 只读、无 LLM、无 Embedding、无 Connector、导入 dry-run、合并确认、拆簇校验。
+- [x] 4.2.1 Red：更新 `utils/dashboard.test.ts` 与新增集群工具测试，覆盖排序、过滤、合并选择、指标映射；确认失败。
+- [x] 4.2.2 Green：实现 `/dashboard` 治理总览，移除巡检命中卡；复跑测试。
+- [x] 4.2.3 Green：实现 `/clusters` 列表、筛选、多选合并与确认；补组件/工具测试。
+- [x] 4.2.4 Green：实现 `/clusters/:id` 详情、根因面板、代表 Query、拆簇、关联徽标、负责人、事件时间线；补测试。
+- [x] 4.2.5 Green：升级 `/cases`：导入抽屉、dry-run 预览、新过滤、新建字段；补测试。
+- [x] 4.2.6 Green：升级 `/cases/:id`：仅用 `allowed_transitions[]`、负责人、所属簇跳转/移簇、关联徽标；删除回归卡片；补测试。
+- [x] 4.2.7 Green：升级 `/report`：`variant_key`、`experiment_id`、`symptom_tags`、`affected_pv`；补测试。
+- [x] 4.2.8 Green：新增 `/admin/integrations`，保留 `/admin/qj-integration` 重定向；升级 LLM Provider 用途；补测试。
+- [x] 4.2.9 Green：更新 `locales/zh-CN.ts` 与所有新页面文案；运行 `pnpm --filter web test`。
+- [x] 4.2.10 为关键页面补状态覆盖：loading、empty、error、403、viewer 只读、无 LLM、无 Embedding、无 Connector、导入 dry-run、合并确认、拆簇校验。
 
 ### 4.3 文档与边界同步
-- [ ] 4.3.1 更新 `README.md`：删除巡检/回归章节、队列与 cron 命令、旧动作表；新增入池、L1/L2/L3、簇 API、Webhook、集成与降级说明。
-- [ ] 4.3.2 更新 `AGENTS.md`：边界改为“离线评测在 QueryJudge、规则回放在 RulePilot、线上验证在 TrafficLab”，补充新目录、常用命令与 OpenSpec/TDD 说明。
-- [ ] 4.3.3 检查 `packages/core/scripts/check-boundary.mjs` 与 `scripts/check-client-boundary.mjs` 仍覆盖新模块；必要时补测试。
-- [ ] 4.3.4 更新 OpenSpec 主规格归档计划：确认 `openspec/specs/` 的 `patrol-and-attribution`、`regression-and-integrations`、`cases-and-snapshots`、`auth-and-tenants` 在 archive 时合并本变更增量，不在实施阶段直接覆盖基线。
+- [x] 4.3.1 更新 `README.md`：删除巡检/回归章节、队列与 cron 命令、旧动作表；新增入池、L1/L2/L3、簇 API、Webhook、集成与降级说明。
+- [x] 4.3.2 更新 `AGENTS.md`：边界改为“离线评测在 QueryJudge、规则回放在 RulePilot、线上验证在 TrafficLab”，补充新目录、常用命令与 OpenSpec/TDD 说明。
+- [x] 4.3.3 检查 `packages/core/scripts/check-boundary.mjs` 与 `scripts/check-client-boundary.mjs` 仍覆盖新模块；必要时补测试。
+- [x] 4.3.4 更新 OpenSpec 主规格归档计划：确认 `openspec/specs/` 的 `patrol-and-attribution`、`regression-and-integrations`、`cases-and-snapshots`、`auth-and-tenants` 在 archive 时合并本变更增量，不在实施阶段直接覆盖基线。
 
 ### 4.4 全量验证（必须全部通过）
-- [ ] 4.4.1 `openspec validate caseloop-governance-alignment --strict`
-- [ ] 4.4.2 `pnpm -r test`
-- [ ] 4.4.3 `pnpm --filter @caseloop/core typecheck`
-- [ ] 4.4.4 `pnpm --filter @caseloop/server typecheck`
-- [ ] 4.4.5 `pnpm --filter @caseloop/cli typecheck`
-- [ ] 4.4.6 `pnpm --filter worker typecheck`
-- [ ] 4.4.7 `pnpm --filter @caseloop/core check:boundary`
-- [ ] 4.4.8 `pnpm check:client-boundary`
-- [ ] 4.4.9 `pnpm build:web`
-- [ ] 4.4.10 回执显式声明：`契约一致性：已对齐 CONTRACTS.md v2.0 第 1、2、3.1、3.2、3.3、3.6 节`。
+- [x] 4.4.1 `openspec validate caseloop-governance-alignment --strict`
+- [x] 4.4.2 `pnpm -r test`
+- [x] 4.4.3 `pnpm --filter @caseloop/core typecheck`
+- [x] 4.4.4 `pnpm --filter @caseloop/server typecheck`
+- [x] 4.4.5 `pnpm --filter @caseloop/cli typecheck`
+- [x] 4.4.6 `pnpm --filter worker typecheck`
+- [x] 4.4.7 `pnpm --filter @caseloop/core check:boundary`
+- [x] 4.4.8 `pnpm check:client-boundary`
+- [x] 4.4.9 `pnpm build:web`
+- [x] 4.4.10 回执显式声明：`契约一致性：已对齐 CONTRACTS.md v2.0.1 第 1、2、3.1、3.2、3.3、3.6 节`。
 
 ## 实施记录 — Batch 1 基线（2026-12-13）
 
@@ -183,3 +183,11 @@
 - 范围：Webhook 公共能力（`webhooks/verify.ts`、`webhooks/deliveries.ts`）、RulePilot / TrafficLab 闭环、`case.update` + `PATCH/GET /v1/cases/:id`、簇 list/get/update/merge/split/recluster 与 `GET /v1/dashboard`、`sisterLink.*` 加密管理、api-client / `cl` CLI / `caseloop-mcp` 同步升级。
 - 验证：`pnpm -r test` 全部通过（core 27 文件/83 用例、worker 55/394、server 9/38、api-client 2/7、cli 3/29、mcp 3/11、web 9/20）；core / worker / server / cli `typecheck` 通过；`check:boundary` 与 `check:client-boundary` 通过。
 - 说明：`webhook_deliveries` 至少保留 7 天，worker 与 server 的小时级 cron 在快照保留后调用 `pruneDeliveries`；RulePilot / TrafficLab 的状态回写与交付行在同一事务内提交。
+
+## 实施记录 — Batch 4（2026-12-13）
+
+- 范围：移除 `/patrol` 残留与 `QjIntegrationPage`；新增 `/clusters`（默认 `affected_pv DESC`、筛选、多选合并二次确认）与 `/clusters/:id`（7 类根因确认/驳回/重跑、代表 Query、拆簇、负责人、关联徽标、导出、事件时间线）；升级 `/dashboard`、`/cases`（CSV/JSONL 导入抽屉 + `dry_run` + 新筛选/新建字段）、`/cases/:id`（仅消费 `allowed_transitions[]`、负责人/移簇/关联）、`/report`、`/admin/integrations`（三角色链接 + 入池令牌 + `has_token`），旧 `/admin/qj-integration` 重定向。
+- 纯函数与测试：新增 `web/src/utils/clusters.ts`、`cases.ts`、`api/governance.ts`，覆盖排序/筛选/合并选择/指标映射/导入限制/拆簇与状态迁移校验；`router.test.ts` 覆盖新路由与旧路径重定向。
+- 验证：`pnpm -r test` 全部通过（core 27/83、worker 55/394、server 9/38、api-client 2/7、cli 3/29、mcp 3/11、web 12/47，共 111 文件 / 609 用例）；四包 `typecheck`、`check:boundary`、`check:client-boundary`、`build:web`、`openspec validate --strict` 全部通过。
+- 文档：`README.md` 重写为多源入池、L1/L2/L3、簇 API、Webhook、集成与降级矩阵；`AGENTS.md` 补充 Web 路由、REST/动作数据流与验证命令。
+- 归档计划：本批未直接覆盖 `openspec/specs/` 基线；`patrol-and-attribution`、`regression-and-integrations`、`cases-and-snapshots`、`auth-and-tenants` 将在 `/opsx:archive` 时按增量合并。

@@ -29,6 +29,11 @@ const NAV_ITEMS: NavItem[] = [
     roles: ["tenant_admin", "member", "viewer"],
   },
   {
+    to: "/clusters",
+    labelKey: "layout.nav.clusters",
+    roles: ["tenant_admin", "member", "viewer"],
+  },
+  {
     to: "/report",
     labelKey: "layout.nav.report",
     // Viewer is read-only; the worker enforces the same on case.create.
@@ -45,8 +50,8 @@ const NAV_ITEMS: NavItem[] = [
     roles: ["tenant_admin"],
   },
   {
-    to: "/admin/qj-integration",
-    labelKey: "layout.nav.qjIntegration",
+    to: "/admin/integrations",
+    labelKey: "layout.nav.integrations",
     roles: ["tenant_admin"],
   },
   {

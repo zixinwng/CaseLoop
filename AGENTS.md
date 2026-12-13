@@ -14,7 +14,8 @@
   - `packages/core/scripts`：迁移工具（`backfill-query-hash.mjs`、`migrate-qj-integrations.mjs`、`export-legacy-governance.mjs`）与边界检查
   - `packages/worker`：Cloudflare Workers + D1 + Queue 宿主（`case-enrich` / `case-ingest` / `case-attribution`）
   - `packages/server`：Node.js + better-sqlite3 本地/自托管宿主
-  - `packages/web`：Vue 3 前端工作台
+  - `packages/web`：Vue 3 前端工作台（`/dashboard`、`/cases`、`/cases/:id`、`/clusters`、`/clusters/:id`、`/report`、`/admin/integrations`、`/admin/llm-providers` 等；旧 `/admin/qj-integration` 重定向到 `/admin/integrations`）
+  - `packages/web/src/utils`：工作台纯函数（簇排序/筛选/合并选择、Case 更新与导入校验、治理指标映射），组件测试以这些模块为主
   - `packages/api-client` / `packages/cli` / `packages/mcp`：HTTP 客户端、`cl` CLI 与 `caseloop-mcp` 服务
   - `openspec/specs/`：基线规格文档（Living Specs）
 - **多源入池与聚合入口**（Batch 2 起）：
@@ -28,13 +29,20 @@
   - `POST /v1/webhooks/rulepilot`（`ruleset.published` → `fixing`；`ruleset.rolled_back` → `attributed`）与 `POST /v1/webhooks/trafficlab`（仅 `human_confirmed: true` 的 `rollout`/`rollback` 改状态，支持 `all_decisions` / `auto_close_verified`）；两者均验签、`delivery_id` 幂等且状态与交付行同事务
   - `sisterLink.list/create/update/delete` 动作：AES-256-GCM 加密，读取仅返回 `has_token`；`CREDENTIAL_KEY` 缺失时 fail-closed `503 encryption_not_configured`
   - 簇/仪表盘契约使用 `snake_case`，Case 动作沿用 `camelCase`，REST 路由负责映射；`cl` CLI 新增 `cluster list|get|merge|split`、`ingest`、`import`、`qj sync`
+- **Web 工作台数据流**（Batch 4 起）：
+  - 簇 / 治理总览 / CSV 导入走 REST：`/api/clusters`、`/api/clusters/:id`、`/api/dashboard`、`/api/cases/import`（Vite 只代理 `/api`，不要在 web 内写死 `/v1`）
+  - Case 创建/列表/迁移仍走动作桥 `/api/actions/*`；Case 更新、负责人、移簇与关联使用 `PATCH /api/cases/:id`（`snake_case`）
+  - 姊妹系统链接与入池令牌走 `sisterLink.*` / `token.create` 动作；读取仅展示 `has_token` 与一次性明文
+  - 只读成员（viewer）隐藏所有写入口；Case 详情只消费服务端 `allowed_transitions[]`
 - **常用构建与测试命令**：
   - 全量测试：`pnpm -r test`（或 `pnpm test`）
+  - Web 测试：`pnpm --filter web test`
   - 客户端边界检查：`pnpm check:client-boundary`
   - 构建前端：`pnpm build:web`
   - 单包类型检查：`pnpm --filter @caseloop/core typecheck`（`@caseloop/server` / `@caseloop/cli` / `worker` 同理）
   - Schema 迁移生成：`pnpm --filter @caseloop/core db:generate`
   - `query_hash` 回填：`node packages/core/scripts/backfill-query-hash.mjs --db <sqlite> [--dry-run]`（D2 算法：`sha256(lowercase(collapseWhitespace(trim(NFKC(query)))))`）
+  - OpenSpec 校验：`openspec validate caseloop-governance-alignment --strict`
 
 ---
 

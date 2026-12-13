@@ -2,73 +2,63 @@
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink } from "vue-router";
+import { getDashboardSummary } from "../api/governance";
 import { apiAction } from "../api/actions";
 import { ApiError } from "../api/client";
 import UiBadge from "../ui/UiBadge.vue";
 import UiCard from "../ui/UiCard.vue";
 import {
-  summaryTiles,
-  type CaseSeverity,
-  type CaseStatus,
-  type CaseSummary,
+  CLUSTER_STATUS_ORDER,
+  ROOT_CAUSE_ORDER,
+  SOURCE_ORDER,
+  countRows,
+  governanceTiles,
+  pendingVerificationRows,
+  type ClusterStatus,
+  type GovernanceSummary,
 } from "../utils/dashboard";
+import { statusTone } from "../utils/clusters";
 
 interface CaseRow {
   id: string;
   query: string;
-  status: CaseStatus;
-  severity: CaseSeverity;
+  status: "new" | "triaged" | "attributed" | "fixing" | "verified" | "closed" | "reopened";
+  severity: "low" | "medium" | "high" | "critical";
   createdAt: string;
 }
 
 const { t, locale } = useI18n();
 
-const summary = ref<CaseSummary | null>(null);
+const summary = ref<GovernanceSummary | null>(null);
 const recentCases = ref<CaseRow[]>([]);
 const loading = ref(false);
 const errorKey = ref<string | null>(null);
 
-const STATUS_ORDER: CaseStatus[] = [
-  "new",
-  "triaged",
-  "attributed",
-  "fixing",
-  "verified",
-  "closed",
-  "reopened",
-];
-
-const SEVERITY_ORDER: CaseSeverity[] = ["low", "medium", "high", "critical"];
-
-const statusTone: Record<CaseStatus, "accent" | "success" | "warning" | "danger" | "neutral"> = {
-  new: "accent",
-  triaged: "warning",
-  attributed: "warning",
-  fixing: "accent",
-  verified: "success",
-  closed: "success",
-  reopened: "danger",
-};
-
-const severityTone: Record<CaseSeverity, "neutral" | "accent" | "warning" | "danger"> = {
+const severityTone: Record<CaseRow["severity"], "neutral" | "accent" | "warning" | "danger"> = {
   low: "neutral",
   medium: "accent",
   high: "warning",
   critical: "danger",
 };
 
-const tiles = computed(() => (summary.value ? summaryTiles(summary.value) : []));
+const tiles = computed(() => (summary.value ? governanceTiles(summary.value) : []));
 const statusRows = computed(() =>
-  STATUS_ORDER.map((status) => ({
-    key: status,
-    count: summary.value?.byStatus[status] ?? 0,
-  })).filter((row) => row.count > 0),
+  summary.value
+    ? countRows(CLUSTER_STATUS_ORDER, summary.value.clusters_by_status)
+    : [],
 );
-const severityRows = computed(() =>
-  SEVERITY_ORDER.map((severity) => ({
-    key: severity,
-    count: summary.value?.bySeverity[severity] ?? 0,
-  })).filter((row) => row.count > 0),
+const rootCauseRows = computed(() =>
+  summary.value
+    ? countRows(ROOT_CAUSE_ORDER, summary.value.root_cause_distribution)
+    : [],
+);
+const sourceRows = computed(() =>
+  summary.value
+    ? countRows(SOURCE_ORDER, summary.value.source_distribution)
+    : [],
+);
+const pendingRows = computed(() =>
+  summary.value ? pendingVerificationRows(summary.value) : [],
 );
 
 function formatDate(value: string): string {
@@ -80,15 +70,25 @@ function formatDate(value: string): string {
   }).format(date);
 }
 
-async function load() {
+function caseStatusTone(
+  status: CaseRow["status"],
+): "accent" | "success" | "warning" | "danger" | "neutral" {
+  if (status === "new") return "accent";
+  if (status === "triaged" || status === "attributed") return "warning";
+  if (status === "fixing") return "accent";
+  if (status === "verified" || status === "closed") return "success";
+  return "danger";
+}
+
+async function load(): Promise<void> {
   loading.value = true;
   errorKey.value = null;
   try {
-    const [summaryResult, caseResult] = await Promise.all([
-      apiAction<CaseSummary>("case.summary"),
+    const [governance, caseResult] = await Promise.all([
+      getDashboardSummary(),
       apiAction<{ rows: CaseRow[] }>("case.list"),
     ]);
-    summary.value = summaryResult;
+    summary.value = governance;
     recentCases.value = caseResult.rows.slice(0, 5);
   } catch (error) {
     errorKey.value =
@@ -110,9 +110,14 @@ onMounted(load);
         <h1 class="dashboard__title">{{ t("page.dashboard.title") }}</h1>
         <p class="dashboard__subtitle">{{ t("page.dashboard.subtitle") }}</p>
       </div>
-      <RouterLink class="dashboard__link" :to="{ name: 'cases' }">
-        {{ t("page.dashboard.openCases") }}
-      </RouterLink>
+      <div class="dashboard__links">
+        <RouterLink class="dashboard__link" :to="{ name: 'clusters' }">
+          {{ t("page.dashboard.openClusters") }}
+        </RouterLink>
+        <RouterLink class="dashboard__link" :to="{ name: 'cases' }">
+          {{ t("page.dashboard.openCases") }}
+        </RouterLink>
+      </div>
     </header>
 
     <p v-if="loading && summary === null" class="dashboard__hint">
@@ -138,8 +143,8 @@ onMounted(load);
         <UiCard :title="t('page.dashboard.distribution.status')">
           <ul class="distribution">
             <li v-for="row in statusRows" :key="row.key">
-              <UiBadge :tone="statusTone[row.key]">
-                {{ t(`case.status.${row.key}`) }}
+              <UiBadge :tone="statusTone(row.key as ClusterStatus)">
+                {{ t(`case.clusterStatus.${row.key}`) }}
               </UiBadge>
               <span class="distribution__count">{{ row.count }}</span>
             </li>
@@ -149,18 +154,45 @@ onMounted(load);
           </p>
         </UiCard>
 
-        <UiCard :title="t('page.dashboard.distribution.severity')">
+        <UiCard :title="t('page.dashboard.distribution.rootCause')">
           <ul class="distribution">
-            <li v-for="row in severityRows" :key="row.key">
-              <UiBadge :tone="severityTone[row.key]">
-                {{ t(`case.severity.${row.key}`) }}
+            <li v-for="row in rootCauseRows" :key="row.key">
+              <span>{{ t(`case.rootCause.${row.key}`) }}</span>
+              <span class="distribution__count">{{ row.count }}</span>
+            </li>
+          </ul>
+          <p v-if="rootCauseRows.length === 0" class="dashboard__hint">
+            {{ t("page.dashboard.empty") }}
+          </p>
+        </UiCard>
+
+        <UiCard :title="t('page.dashboard.distribution.source')">
+          <ul class="distribution">
+            <li v-for="row in sourceRows" :key="row.key">
+              <span>{{ t(`case.source.${row.key}`) }}</span>
+              <span class="distribution__count">{{ row.count }}</span>
+            </li>
+          </ul>
+          <p v-if="sourceRows.length === 0" class="dashboard__hint">
+            {{ t("page.dashboard.empty") }}
+          </p>
+        </UiCard>
+
+        <UiCard :title="t('page.dashboard.pendingVerification')">
+          <ul class="distribution">
+            <li v-for="row in pendingRows" :key="row.key">
+              <UiBadge :tone="statusTone(row.key as ClusterStatus)">
+                {{ t(`case.clusterStatus.${row.key}`) }}
               </UiBadge>
               <span class="distribution__count">{{ row.count }}</span>
             </li>
           </ul>
-          <p v-if="severityRows.length === 0" class="dashboard__hint">
-            {{ t("page.dashboard.empty") }}
+          <p v-if="pendingRows.length === 0" class="dashboard__hint">
+            {{ t("page.dashboard.noPendingVerification") }}
           </p>
+          <RouterLink class="dashboard__link" :to="{ name: 'clusters' }">
+            {{ t("page.dashboard.reviewVerification") }}
+          </RouterLink>
         </UiCard>
       </div>
 
@@ -173,7 +205,7 @@ onMounted(load);
             >
               {{ row.query }}
             </RouterLink>
-            <UiBadge :tone="statusTone[row.status]">
+            <UiBadge :tone="caseStatusTone(row.status)">
               {{ t(`case.status.${row.status}`) }}
             </UiBadge>
             <UiBadge :tone="severityTone[row.severity]">
@@ -187,11 +219,14 @@ onMounted(load);
 
       <UiCard :title="t('page.dashboard.quickLinks')">
         <div class="quick-links">
+          <RouterLink class="dashboard__link" :to="{ name: 'clusters' }">
+            {{ t("page.dashboard.links.clusters") }}
+          </RouterLink>
           <RouterLink class="dashboard__link" :to="{ name: 'report' }">
             {{ t("page.dashboard.links.report") }}
           </RouterLink>
-          <RouterLink class="dashboard__link" :to="{ name: 'admin-connectors' }">
-            {{ t("page.dashboard.links.connectors") }}
+          <RouterLink class="dashboard__link" :to="{ name: 'admin-integrations' }">
+            {{ t("page.dashboard.links.integrations") }}
           </RouterLink>
           <RouterLink class="dashboard__link" :to="{ name: 'admin-llm-providers' }">
             {{ t("page.dashboard.links.llmProviders") }}
@@ -225,6 +260,11 @@ onMounted(load);
   margin: 0.35rem 0 0;
   color: var(--fg-muted);
   font-size: 0.9rem;
+}
+
+.dashboard__links {
+  display: flex;
+  gap: 0.75rem;
 }
 
 .dashboard__link {

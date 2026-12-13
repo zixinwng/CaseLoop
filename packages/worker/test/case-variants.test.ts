@@ -73,7 +73,7 @@ beforeEach(async () => {
 });
 
 describe("case variant tags", () => {
-  it("creates and reads variant tags; absent fields are null; key-only is invalid", async () => {
+  it("creates and reads variant tags; absent fields are null; key-only is allowed", async () => {
     const actor = makeActor(actorTenant);
 
     const created = await createCase(actor, {
@@ -92,9 +92,11 @@ describe("case variant tags", () => {
     const plain = await createCase(actor, { query: "plain" });
     expect(plain).toMatchObject({ variantId: null, variantKey: null });
 
-    await expect(
-      createCase(actor, { query: "key only", variantKey: "B" }),
-    ).rejects.toMatchObject({ status: 400, code: "invalid_params" });
+    const keyOnly = await createCase(actor, {
+      query: "key only",
+      variantKey: "B",
+    });
+    expect(keyOnly).toMatchObject({ variantId: null, variantKey: "B" });
   });
 
   it("dedupe records the later variant in evidence without changing the case variant", async () => {

@@ -21,9 +21,14 @@ function toHex(bytes: Uint8Array): string {
   return hex;
 }
 
-/** SHA-256 of the normalised query as lowercase hex. */
-export async function computeQueryHash(raw: string): Promise<string> {
-  const bytes = new TextEncoder().encode(normalizeQuery(raw));
+/** SHA-256 of any UTF-8 string as lowercase hex (shared by ingest/import). */
+export async function sha256Hex(value: string): Promise<string> {
+  const bytes = new TextEncoder().encode(value);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return toHex(new Uint8Array(digest));
+}
+
+/** SHA-256 of the normalised query as lowercase hex. */
+export async function computeQueryHash(raw: string): Promise<string> {
+  return sha256Hex(normalizeQuery(raw));
 }

@@ -51,48 +51,48 @@
 ## Batch 2 — 多源入池 + 三级聚合引擎 + QueryJudge 同步
 
 ### 2.1 规范化与 L1（Red → Green）
-- [ ] 2.1.1 Red：新增 `packages/core/test/query-hash.test.ts`，覆盖 D2 四个向量、Unicode 空白、全角字符、大小写与空字符串；确认失败。
-- [ ] 2.1.2 Green：新增 `packages/core/src/domain/query-hash.ts`，只实现 D2 纯函数并导出规范化中间值；复跑测试。
-- [ ] 2.1.3 Red：新增 `packages/worker/test/ingest-l1.test.ts`，覆盖同哈希合并、closed 不合并、同批 PV 去重、tags/reasons 并集、severity 升级、occurrence_count、item 级 `batch_id` 幂等；确认失败。
-- [ ] 2.1.4 Green：新增 `packages/core/src/ingest/core.ts`，实现 L1 原子合并、证据写入、`affected_pv`/`occurrence_count` 更新与 `webhook_deliveries` 项级幂等；复跑测试。
+- [x] 2.1.1 Red：新增 `packages/core/test/query-hash.test.ts`，覆盖 D2 四个向量、Unicode 空白、全角字符、大小写与空字符串；确认失败。
+- [x] 2.1.2 Green：新增 `packages/core/src/domain/query-hash.ts`，只实现 D2 纯函数并导出规范化中间值；复跑测试。
+- [x] 2.1.3 Red：新增 `packages/worker/test/ingest-l1.test.ts`，覆盖同哈希合并、closed 不合并、同批 PV 去重、tags/reasons 并集、severity 升级、occurrence_count、item 级 `batch_id` 幂等；确认失败。
+- [x] 2.1.4 Green：新增 `packages/core/src/ingest/core.ts`，实现 L1 原子合并、证据写入、`affected_pv`/`occurrence_count` 更新与 `webhook_deliveries` 项级幂等；复跑测试。
 
 ### 2.2 L2 规则与向量（Red → Green）
-- [ ] 2.2.1 Red：新增 `packages/core/test/cluster-rules.test.ts`，覆盖分桶、字符 2-gram、词元 Jaccard、0.65 阈值、共享词干、closed 排除、500 候选上限；确认失败。
-- [ ] 2.2.2 Green：新增 `packages/core/src/cluster/rules.ts`，实现规则相似度与候选选择；复跑测试。
-- [ ] 2.2.3 Red：新增 `packages/worker/test/cluster-embedding.test.ts`，用 stub provider 覆盖 0.82 命中、质心增量、维度/模型不一致、超时降级；确认失败。
-- [ ] 2.2.4 Green：新增 `packages/core/src/cluster/embedding.ts` 与 Provider 调用，质心 JSON `{model,dim,vector}`；复跑测试。
-- [ ] 2.2.5 Red：新增 `packages/worker/test/cluster-assignment.test.ts`，覆盖 `cluster_key` 唯一、碰撞后缀、`recomputeCluster` 聚合、closed 簇不复用；确认失败。
-- [ ] 2.2.6 Green：实现 L2 归簇与 `recomputeCluster`，接入 ingest core；复跑测试。
+- [x] 2.2.1 Red：新增 `packages/core/test/cluster-rules.test.ts`，覆盖分桶、字符 2-gram、词元 Jaccard、0.65 阈值、共享词干、closed 排除、500 候选上限；确认失败。
+- [x] 2.2.2 Green：新增 `packages/core/src/cluster/rules.ts`，实现规则相似度与候选选择；复跑测试。
+- [x] 2.2.3 Red：新增 `packages/worker/test/cluster-embedding.test.ts`，用 stub provider 覆盖 0.82 命中、质心增量、维度/模型不一致、超时降级；确认失败。
+- [x] 2.2.4 Green：新增 `packages/core/src/cluster/embedding.ts` 与 Provider 调用，质心 JSON `{model,dim,vector}`；复跑测试。
+- [x] 2.2.5 Red：新增 `packages/worker/test/cluster-assignment.test.ts`，覆盖 `cluster_key` 唯一、碰撞后缀、`recomputeCluster` 聚合、closed 簇不复用；确认失败。
+- [x] 2.2.6 Green：实现 L2 归簇与 `recomputeCluster`，接入 ingest core；复跑测试。
 
 ### 2.3 L3 簇级归因（Red → Green）
-- [ ] 2.3.1 Red：新增 `packages/worker/test/cluster-attribution.test.ts`，覆盖合法 payload、非法 7 类枚举、confidence 越界、证据引用校验、LLM 超时、无 Provider 降级、建议合并不自动合并；确认失败。
-- [ ] 2.3.2 Green：新增 `packages/core/src/cluster/attribution.ts` 与严格 Zod schema，复用 `purpose="attribution"` Provider；复跑测试。
-- [ ] 2.3.3 Red：新增 `packages/worker/test/cluster-attribution-consumer.test.ts`，覆盖 `CASE_ATTRIBUTION` 簇级消息、阈值触发、队列缺失保持 `open`、失败审计；确认失败。
-- [ ] 2.3.4 Green：扩展 `attribution/consumer.ts` 与 worker 路由支持簇级消息；复跑测试。
+- [x] 2.3.1 Red：新增 `packages/worker/test/cluster-attribution.test.ts`，覆盖合法 payload、非法 7 类枚举、confidence 越界、证据引用校验、LLM 超时、无 Provider 降级、建议合并不自动合并；确认失败。
+- [x] 2.3.2 Green：新增 `packages/core/src/cluster/attribution.ts` 与严格 Zod schema，复用 `purpose="attribution"` Provider；复跑测试。
+- [x] 2.3.3 Red：新增 `packages/worker/test/cluster-attribution-consumer.test.ts`，覆盖 `CASE_ATTRIBUTION` 簇级消息、阈值触发、队列缺失保持 `open`、失败审计；确认失败。
+- [x] 2.3.4 Green：扩展 `attribution/consumer.ts` 与 worker 路由支持簇级消息；复跑测试。
 
 ### 2.4 入池 API / 导入 / QJ（Red → Green）
-- [ ] 2.4.0a Red：更新 `packages/worker/test/token-scopes.test.ts`，覆盖 `cases:ingest` 语法、`case.ingest`/`case.import` 别名、仅 ingest scope 不能调用 `case.transition`/`cluster.merge`；确认失败。
-- [ ] 2.4.0b Green：扩展 `packages/core/src/actions/scopes.ts` 的 scope 语法与别名匹配，保持旧 `namespace.*` / `namespace.action` 行为不变；复跑测试。
-- [ ] 2.4.1 Red：新增 `packages/worker/test/ingest-api.test.ts`，覆盖 `cases:ingest` Token、HMAC、200 上限、413/422、响应 `{ingested,deduplicated,cluster_ids}`、重复 batch、payload mismatch、跨租户、`x-searchlab-trace-id` 记录；确认失败。
-- [ ] 2.4.2 Green：新增 `packages/core/src/routes/ingest.ts` 与 `case.ingest` 动作，接入 L1/L2 与 `CASE_INGEST` 队列；复跑测试。
-- [ ] 2.4.3 Red：新增 `packages/core/test/import.test.ts` 与 worker 路由测试，覆盖 CSV/JSONL 解析、BOM/CRLF/引号、dry_run、skip_invalid、行号错误、5 MiB/5000 行限制；确认失败。
-- [ ] 2.4.4 Green：新增 `case.import` 动作与 `/v1/cases/import` 路由，复用 L1/L2 与项级幂等；复跑测试。
-- [ ] 2.4.5 Red：新增 `packages/worker/test/qj-low-score.test.ts`，覆盖 `GET /v1/rounds/:id/low-score-queries` 分页、`symptom_tags`/`reasons`/`daily_pv`/`top_k_items` 映射、`query_hash` 复算、链接缺失、503、重复 round 幂等；确认失败。
-- [ ] 2.4.6 Green：重构 `qj/client.ts` 只读客户端，新增 `qj.sync` 动作与 `/v1/integrations/queryjudge/sync` 路由；复跑测试。
-- [ ] 2.4.7 Red：新增 `packages/worker/test/qj-webhook.test.ts`，覆盖 `round.completed` 验签、`x-qj-delivery-id` 幂等、payload 阈值、异步入队、队列缺失同步降级、无链接；确认失败。
-- [ ] 2.4.8 Green：新增 `/v1/webhooks/queryjudge` 与 `CASE_INGEST` 消费者；复跑测试。
+- [x] 2.4.0a Red：更新 `packages/worker/test/token-scopes.test.ts`，覆盖 `cases:ingest` 语法、`case.ingest`/`case.import` 别名、仅 ingest scope 不能调用 `case.transition`/`cluster.merge`；确认失败。
+- [x] 2.4.0b Green：扩展 `packages/core/src/actions/scopes.ts` 的 scope 语法与别名匹配，保持旧 `namespace.*` / `namespace.action` 行为不变；复跑测试。
+- [x] 2.4.1 Red：新增 `packages/worker/test/ingest-api.test.ts`，覆盖 `cases:ingest` Token、HMAC、200 上限、413/422、响应 `{ingested,deduplicated,cluster_ids}`、重复 batch、payload mismatch、跨租户、`x-searchlab-trace-id` 记录；确认失败。
+- [x] 2.4.2 Green：新增 `packages/core/src/routes/ingest.ts` 与 `case.ingest` 动作，接入 L1/L2 与 `CASE_INGEST` 队列；复跑测试。
+- [x] 2.4.3 Red：新增 `packages/core/test/import.test.ts` 与 worker 路由测试，覆盖 CSV/JSONL 解析、BOM/CRLF/引号、dry_run、skip_invalid、行号错误、5 MiB/5000 行限制；确认失败。
+- [x] 2.4.4 Green：新增 `case.import` 动作与 `/v1/cases/import` 路由，复用 L1/L2 与项级幂等；复跑测试。
+- [x] 2.4.5 Red：新增 `packages/worker/test/qj-low-score.test.ts`，覆盖 `GET /v1/rounds/:id/low-score-queries` 分页、`symptom_tags`/`reasons`/`daily_pv`/`top_k_items` 映射、`query_hash` 复算、链接缺失、503、重复 round 幂等；确认失败。
+- [x] 2.4.6 Green：重构 `qj/client.ts` 只读客户端，新增 `qj.sync` 动作与 `/v1/integrations/queryjudge/sync` 路由；复跑测试。
+- [x] 2.4.7 Red：新增 `packages/worker/test/qj-webhook.test.ts`，覆盖 `round.completed` 验签、`x-qj-delivery-id` 幂等、payload 阈值、异步入队、队列缺失同步降级、无链接；确认失败。
+- [x] 2.4.8 Green：新增 `/v1/webhooks/queryjudge` 与 `CASE_INGEST` 消费者；复跑测试。
 
 ### 2.5 Case 创建/查询接入聚合（Red → Green）
-- [ ] 2.5.1 Red：扩展 `packages/worker/test/cases.test.ts`，覆盖 `case.create` 新字段、`variant_key` 不依赖 `variant_id`、按 `query_hash` 去重、`allowed_transitions`、`case.list` 新过滤；确认失败。
-- [ ] 2.5.2 Green：更新 `case.create` / `case.list` / `case.get` 与 `CaseDto`，接入 L1/L2，新增 `allowed_transitions`；复跑测试。
-- [ ] 2.5.3 Red：新增 `packages/worker/test/case-snapshot-ingest.test.ts`，覆盖外部快照伪连接器、`trigger=ingest`、无连接器降级、保留策略；确认失败。
-- [ ] 2.5.4 Green：更新 `domain/capture.ts` 与快照写入，支持 `queryjudge:<project_id>` / `ingest:<source>` 伪连接器；复跑测试。
+- [x] 2.5.1 Red：扩展 `packages/worker/test/cases.test.ts`，覆盖 `case.create` 新字段、`variant_key` 不依赖 `variant_id`、按 `query_hash` 去重、`allowed_transitions`、`case.list` 新过滤；确认失败。
+- [x] 2.5.2 Green：更新 `case.create` / `case.list` / `case.get` 与 `CaseDto`，接入 L1/L2，新增 `allowed_transitions`；复跑测试。
+- [x] 2.5.3 Red：新增 `packages/worker/test/case-snapshot-ingest.test.ts`，覆盖外部快照伪连接器、`trigger=ingest`、无连接器降级、保留策略；确认失败。
+- [x] 2.5.4 Green：更新 `domain/capture.ts` 与快照写入，支持 `queryjudge:<project_id>` / `ingest:<source>` 伪连接器；复跑测试。
 
 ### 2.6 Batch 2 验证
-- [ ] 2.6.1 `pnpm --filter @caseloop/core test`
-- [ ] 2.6.2 `pnpm --filter worker test`
-- [ ] 2.6.3 `pnpm --filter @caseloop/server test`
-- [ ] 2.6.4 `pnpm --filter @caseloop/core typecheck && pnpm --filter worker typecheck`
+- [x] 2.6.1 `pnpm --filter @caseloop/core test`
+- [x] 2.6.2 `pnpm --filter worker test`
+- [x] 2.6.3 `pnpm --filter @caseloop/server test`
+- [x] 2.6.4 `pnpm --filter @caseloop/core typecheck && pnpm --filter worker typecheck`
 
 ## Batch 3 — 跨项目闭环 Webhook + Case 更新 + CLI/MCP
 

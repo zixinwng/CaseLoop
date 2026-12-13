@@ -10,6 +10,7 @@ import {
   auditLogs,
   caseEvents,
   cases,
+  problemClusters,
   type CaseStatus,
   type MembershipRole,
 } from "@caseloop/core/db/schema";
@@ -81,6 +82,7 @@ beforeEach(async () => {
   await db.delete(auditLogs);
   await db.delete(caseEvents);
   await db.delete(cases);
+  await db.delete(problemClusters);
 });
 
 describe("case actions", () => {
@@ -230,6 +232,69 @@ describe("case actions", () => {
       ["transition", "new", "triaged", "user", "actor-42"],
       ["transition", "triaged", "attributed", "user", "actor-42"],
     ]);
+  });
+
+  it("accepts the new ingest fields and variant_key without variant_id", async () => {
+    const actor = makeActor(actorTenant);
+    const created = await createCase(actor, {
+      query: "new field query",
+      signalType: "zero_result",
+      affectedPv: 25,
+      symptomTags: ["zero_result", "category_mismatch"],
+      reasons: ["未召回任何商品"],
+      experimentId: "exp_101",
+      variantKey: "treatment_a",
+      source: "online_signal",
+    });
+
+    expect(created).toMatchObject({
+      signalType: "zero_result",
+      affectedPv: 25,
+      symptomTags: ["zero_result", "category_mismatch"],
+      reasons: ["未召回任何商品"],
+      experimentId: "exp_101",
+      variantKey: "treatment_a",
+      variantId: null,
+      source: "online_signal",
+      occurrenceCount: 1,
+    });
+    expect(created.queryHash).toHaveLength(64);
+    expect(created.clusterId).toEqual(expect.any(String));
+  });
+
+  it("dedupes by query_hash across whitespace and case", async () => {
+    const actor = makeActor(actorTenant);
+    const first = await createCase(actor, { query: "  iPhone 16  Pro  " });
+    const second = await createCase(actor, { query: "iphone　16　pro" });
+
+    expect(second.id).toBe(first.id);
+    expect(second.deduped).toBe(true);
+    expect(await db.select().from(cases)).toHaveLength(1);
+  });
+
+  it("exposes allowed_transitions and filters by cluster/assignee/signal", async () => {
+    const actor = makeActor(actorTenant);
+    const created = await createCase(actor, {
+      query: "filter query",
+      signalType: "low_ctr",
+    });
+    await db
+      .update(cases)
+      .set({ clusterId: "clu_filter", assigneeId: "user-1", updatedAt: new Date() })
+      .where(eq(cases.id, created.id));
+
+    const fresh = await getCase(actor, created.id);
+    expect(fresh.allowed_transitions).toEqual(["triaged"]);
+
+    const filtered = await listCases(actor, {
+      clusterId: "clu_filter",
+      assigneeId: "user-1",
+      signalType: "low_ctr",
+    });
+    expect(filtered.rows.map((row) => row.id)).toEqual([created.id]);
+
+    const none = await listCases(actor, { signalType: "zero_result" });
+    expect(none.rows).toHaveLength(0);
   });
 
   it("list paginates and filters by status; cross-tenant get → 404", async () => {

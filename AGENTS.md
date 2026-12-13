@@ -6,6 +6,10 @@
 - **技术栈**：TypeScript、Hono、Drizzle ORM（SQLite / Cloudflare D1）、Vue 3 + Pinia + Vue I18n、Vitest、Node.js `>=22`。
 - **目录结构**：
   - `packages/core`：共享领域模型、Drizzle Schema/Migrations、Action 目录（`packages/core/src/actions/`）与 Hono 路由
+  - `packages/core/src/ingest`：L1 多源入池（`ingestBadcases`）、CSV/JSONL 导入与 `webhook_deliveries` 项级幂等
+  - `packages/core/src/cluster`：L2 规则/Embedding 归簇（`assignment.ts`、`rules.ts`、`embedding.ts`）、L3 簇级根因归因与阈值入队
+  - `packages/core/src/webhooks`：HMAC-SHA256 原始 body 验签、`x-searchlab-*` 兼容头与姐妹链接租户解析
+  - `packages/core/src/qj`：只读 QueryJudge 低分拉取（`client.ts`）与 `qj.sync` 同步（`sync.ts`）
   - `packages/core/drizzle`：显式迁移链；Batch 1 起 `0008a_governance_cleanup` → 回填脚本 → `0008b_governance_constraints` 三阶段执行
   - `packages/core/scripts`：迁移工具（`backfill-query-hash.mjs`、`migrate-qj-integrations.mjs`、`export-legacy-governance.mjs`）与边界检查
   - `packages/worker`：Cloudflare Workers + D1 + Queue 宿主（`case-enrich` / `case-ingest` / `case-attribution`）
@@ -13,6 +17,11 @@
   - `packages/web`：Vue 3 前端工作台
   - `packages/api-client` / `packages/cli` / `packages/mcp`：HTTP 客户端、`cl` CLI 与 `caseloop-mcp` 服务
   - `openspec/specs/`：基线规格文档（Living Specs）
+- **多源入池与聚合入口**（Batch 2 起）：
+  - `POST /v1/ingest/badcases`（`cases:ingest` Token 或 HMAC）、`POST /v1/cases/import`（CSV/JSONL + `dry_run`）、`POST /v1/integrations/queryjudge/sync`、`POST /v1/webhooks/queryjudge`
+  - `query_hash` 统一由 `packages/core/src/domain/query-hash.ts` 计算，禁止各端自行实现
+  - 入池自动执行 L1 合并 → L2 归簇 → （达到阈值/新簇）`CASE_ATTRIBUTION` 簇级 L3；无 Embedding/LLM 时自动降级为规则模式或保持 `open`
+  - `case.create` 支持 `signalType`、`affectedPv`、`symptomTags`、`reasons`、`experimentId`、`sourceRoundId`，`variantKey` 不再依赖 `variantId`
 - **常用构建与测试命令**：
   - 全量测试：`pnpm -r test`（或 `pnpm test`）
   - 客户端边界检查：`pnpm check:client-boundary`

@@ -18,6 +18,7 @@ import {
   caseStatsByVariantAction,
   caseSummaryAction,
 } from "./case-reporting";
+import { importCasesAction, ingestCasesAction } from "./ingest";
 import {
   createConnectorAction,
   deleteConnectorAction,
@@ -40,6 +41,7 @@ import {
   updateMemberAction,
 } from "./member";
 import { getPlaybookAction, updatePlaybookAction } from "./playbook";
+import { qjSyncAction } from "./qj";
 import {
   captureSnapshotAction,
   getSnapshotAction,
@@ -65,6 +67,9 @@ registerAction(createCaseAction);
 registerAction(listCasesAction);
 registerAction(getCaseAction);
 registerAction(transitionCaseAction);
+registerAction(ingestCasesAction);
+registerAction(importCasesAction);
+registerAction(qjSyncAction);
 registerAction(caseSummaryAction);
 registerAction(caseExportAction);
 registerAction(caseStatsByVariantAction);

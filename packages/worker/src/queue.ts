@@ -1,4 +1,5 @@
 import { processAttributionMessage } from "@caseloop/core/attribution/consumer";
+import { processIngestMessage } from "@caseloop/core/ingest/consumer";
 import {
   processEnrichMessage,
   type EnrichMessageBody,
@@ -49,14 +50,17 @@ export async function handleQueue(
   }
 
   if (batch.queue === "case-ingest") {
-    // Batch 2 wires the L1/L2 ingest consumer. Until then an ingest message is
-    // acknowledged so the webhook path can retry synchronously.
-    const ingest = batch.messages as Message<IngestQueueMessage>[];
-    for (const message of ingest) {
-      console.warn(
-        `ingest: no consumer registered yet (tenant ${message.body.tenantId})`,
-      );
-      message.ack();
+    for (const message of batch.messages) {
+      try {
+        await processIngestMessage(
+          { db, services, fetchFn },
+          message.body as IngestQueueMessage,
+        );
+        message.ack();
+      } catch (error) {
+        console.error("ingest: message processing failed", error);
+        message.retry();
+      }
     }
     return;
   }

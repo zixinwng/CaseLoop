@@ -151,7 +151,9 @@ async function resolveSessionActor(
   };
 }
 
-async function resolveActor(c: Context<AppEnv>): Promise<Actor | null> {
+export async function resolveActorFromRequest(
+  c: Context<AppEnv>,
+): Promise<Actor | null> {
   const db = dbFor(c);
   try {
     const authorization = c.req.header("authorization");
@@ -177,7 +179,7 @@ async function resolveActor(c: Context<AppEnv>): Promise<Actor | null> {
  * user takes effect immediately even with a live session.
  */
 export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
-  const actor = await resolveActor(c);
+  const actor = await resolveActorFromRequest(c);
   if (actor === null) return c.json({ error: "unauthorized" }, 401);
 
   c.set("actor", actor);

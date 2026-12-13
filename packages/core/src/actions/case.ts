@@ -9,6 +9,7 @@ import {
   CASE_SOURCES,
   CASE_STATUSES,
   type CaseSeverity,
+  type CaseSignalType,
   type CaseSource,
   type CaseStatus,
 } from "../db/schema";
@@ -19,6 +20,7 @@ import {
   serializeCase,
   type CaseDto,
 } from "../domain/case-machine";
+import { assignClusterForCase } from "../cluster/assignment";
 import { computeQueryHash } from "../domain/query-hash";
 import type { ActionServices } from "../runtime/services";
 import {
@@ -47,22 +49,31 @@ export const caseWritePermission: Permission = {
   roles: ["tenant_admin", "member"],
 };
 
+const SIGNAL_TYPES = [
+  "zero_result",
+  "low_relevance",
+  "low_ctr",
+  "feedback",
+  "other",
+] as const;
+
+const stringList = z.array(z.string().trim().min(1).max(200)).max(50);
+
 const createInput = z.object({
   query: z.string().trim().min(1).max(500),
   title: z.string().optional(),
   description: z.string().optional(),
   severity: z.enum(CASE_SEVERITIES).optional(),
   source: z.enum(CASE_SOURCES).default("manual"),
+  signalType: z.enum(SIGNAL_TYPES).optional(),
+  affectedPv: z.number().int().min(0).max(1_000_000_000).optional(),
+  symptomTags: stringList.optional(),
+  reasons: stringList.optional(),
   variantId: z.string().trim().min(1).max(200).optional(),
+  // `variantKey` no longer requires `variantId` (design D18).
   variantKey: z.string().trim().min(1).max(200).optional(),
-}).superRefine((value, ctx) => {
-  if (value.variantKey !== undefined && value.variantId === undefined) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["variantKey"],
-      message: "variantKey requires variantId",
-    });
-  }
+  sourceRoundId: z.string().trim().min(1).max(200).optional(),
+  experimentId: z.string().trim().min(1).max(200).optional(),
 });
 
 const listInput = z.object({
@@ -73,6 +84,9 @@ const listInput = z.object({
   // allowed so callers can search one variant key across experiments.
   variantId: z.string().trim().min(1).max(200).optional(),
   variantKey: z.string().trim().min(1).max(200).optional(),
+  clusterId: z.string().trim().min(1).max(200).optional(),
+  assigneeId: z.string().trim().min(1).max(200).optional(),
+  signalType: z.enum(SIGNAL_TYPES).optional(),
   // `<unix-seconds>:<row-id>` — the id breaks ties within the same second.
   cursor: z
     .string()
@@ -125,15 +139,19 @@ export async function findCase(
   return row;
 }
 
-/** Dedupe target: same tenant, exact query, and not closed (reopened counts). */
-async function findOpenCase(db: Database, tenantId: string, query: string) {
+/** Dedupe target: same tenant, same query_hash, and not closed. */
+async function findOpenCaseByHash(
+  db: Database,
+  tenantId: string,
+  queryHash: string,
+) {
   const [row] = await db
     .select()
     .from(cases)
     .where(
       and(
         eq(cases.tenantId, tenantId),
-        eq(cases.query, query),
+        eq(cases.queryHash, queryHash),
         ne(cases.status, "closed"),
       ),
     )
@@ -145,6 +163,7 @@ async function findOpenCase(db: Database, tenantId: string, query: string) {
 export interface CreateCaseDeps {
   db: Database;
   services: ActionServices;
+  fetchFn?: typeof fetch;
 }
 
 export interface CreateCaseCoreInput {
@@ -153,8 +172,14 @@ export interface CreateCaseCoreInput {
   description?: string;
   severity?: CaseSeverity;
   source: CaseSource;
+  signalType?: CaseSignalType;
+  affectedPv?: number;
+  symptomTags?: string[];
+  reasons?: string[];
   variantId?: string;
   variantKey?: string;
+  sourceRoundId?: string;
+  experimentId?: string;
 }
 
 export interface CreateCaseResult {
@@ -175,6 +200,40 @@ export async function createCaseCore(
   const { db, services } = deps;
   const id = crypto.randomUUID();
   const queryHash = await computeQueryHash(input.query);
+  const tagsJson =
+    input.symptomTags === undefined || input.symptomTags.length === 0
+      ? null
+      : JSON.stringify(input.symptomTags);
+  const reasonsJson =
+    input.reasons === undefined || input.reasons.length === 0
+      ? null
+      : JSON.stringify(input.reasons);
+
+  // Best-effort L2: a clustering failure must never fail the create.
+  const assignCluster = async (
+    caseId: string,
+    query: string,
+    signalType: CaseSignalType,
+  ): Promise<string | null> => {
+    try {
+      return await assignClusterForCase(
+        {
+          db,
+          services,
+          ...(deps.fetchFn === undefined ? {} : { fetchFn: deps.fetchFn }),
+        },
+        {
+          tenantId: actor.tenantId,
+          caseId,
+          query,
+          signalType,
+        },
+      );
+    } catch (error) {
+      console.error("createCaseCore: cluster assignment failed", error);
+      return null;
+    }
+  };
 
   // Best-effort enrichment trigger: a missing binding or a send failure must
   // never turn a successful create into an error.
@@ -196,15 +255,22 @@ export async function createCaseCore(
   // both observe "no open case" and insert duplicates. A reopened case is
   // still open and therefore a valid dedupe target.
   const result = await db.runSql(sql`
-    INSERT INTO cases (id, tenant_id, query, query_hash, title, description, source, severity, variant_id, variant_key)
-    SELECT ${id}, ${actor.tenantId}, ${input.query}, ${queryHash}, ${input.title ?? null},
-           ${input.description ?? null}, ${input.source},
-           ${input.severity ?? "medium"}, ${input.variantId ?? null},
-           ${input.variantKey ?? null}
+    INSERT INTO cases (
+      id, tenant_id, query, query_hash, title, description, source, severity,
+      signal_type, affected_pv, occurrence_count, symptom_tags_json,
+      reasons_json, variant_id, variant_key, source_round_id, experiment_id
+    )
+    SELECT ${id}, ${actor.tenantId}, ${input.query}, ${queryHash},
+           ${input.title ?? null}, ${input.description ?? null}, ${input.source},
+           ${input.severity ?? "medium"},
+           ${input.signalType ?? "low_relevance"}, ${input.affectedPv ?? 0}, 1,
+           ${tagsJson}, ${reasonsJson}, ${input.variantId ?? null},
+           ${input.variantKey ?? null}, ${input.sourceRoundId ?? null},
+           ${input.experimentId ?? null}
     WHERE NOT EXISTS (
       SELECT 1 FROM cases
       WHERE tenant_id = ${actor.tenantId}
-        AND query = ${input.query}
+        AND query_hash = ${queryHash}
         AND status <> 'closed'
     )
   `);
@@ -216,10 +282,18 @@ export async function createCaseCore(
     }
     const created = serializeCase(row);
     await enqueueEnrich(created.id);
-    return { case: created, deduped: false };
+    const clusterId = await assignCluster(
+      created.id,
+      created.query,
+      input.signalType ?? "low_relevance",
+    );
+    return {
+      case: clusterId === null ? created : { ...created, clusterId },
+      deduped: false,
+    };
   }
 
-  const existing = await findOpenCase(db, actor.tenantId, input.query);
+  const existing = await findOpenCaseByHash(db, actor.tenantId, queryHash);
   if (existing === undefined) {
     // The matching open case closed between the conditional insert and this
     // read; the caller's case is genuinely new.
@@ -233,8 +307,14 @@ export async function createCaseCore(
       description: input.description,
       source: input.source,
       severity: input.severity,
+      signalType: input.signalType ?? "low_relevance",
+      affectedPv: input.affectedPv ?? 0,
+      symptomTagsJson: tagsJson,
+      reasonsJson,
       variantId: input.variantId ?? null,
       variantKey: input.variantKey ?? null,
+      sourceRoundId: input.sourceRoundId ?? null,
+      experimentId: input.experimentId ?? null,
       status: "new",
       createdAt: now,
       updatedAt: now,
@@ -245,7 +325,15 @@ export async function createCaseCore(
     }
     const created = serializeCase(row);
     await enqueueEnrich(created.id);
-    return { case: created, deduped: false };
+    const clusterId = await assignCluster(
+      created.id,
+      created.query,
+      input.signalType ?? "low_relevance",
+    );
+    return {
+      case: clusterId === null ? created : { ...created, clusterId },
+      deduped: false,
+    };
   }
 
   const now = new Date();
@@ -260,6 +348,12 @@ export async function createCaseCore(
         query: input.query,
         ...(input.variantId === undefined ? {} : { variantId: input.variantId }),
         ...(input.variantKey === undefined ? {} : { variantKey: input.variantKey }),
+        ...(input.sourceRoundId === undefined
+          ? {}
+          : { roundId: input.sourceRoundId }),
+        ...(input.experimentId === undefined
+          ? {}
+          : { experimentId: input.experimentId }),
       }),
       createdAt: now,
     }),
@@ -269,8 +363,17 @@ export async function createCaseCore(
       .where(eq(cases.id, existing.id)),
   ]);
 
+  const clusterId = await assignCluster(
+    existing.id,
+    existing.query,
+    existing.signalType,
+  );
   return {
-    case: serializeCase({ ...existing, updatedAt: now }),
+    case: serializeCase({
+      ...existing,
+      updatedAt: now,
+      ...(clusterId === null ? {} : { clusterId }),
+    }),
     deduped: true,
   };
 }
@@ -291,7 +394,7 @@ export const createCaseAction = defineAction<
   },
   handler: async (ctx, input) => {
     const { case: dto, deduped } = await createCaseCore(
-      { db: ctx.db, services: ctx.services },
+      { db: ctx.db, services: ctx.services, fetchFn: ctx.fetchFn },
       ctx.actor,
       input,
     );
@@ -327,6 +430,15 @@ export const listCasesAction = defineAction<
     }
     if (input.variantKey !== undefined) {
       conditions.push(eq(cases.variantKey, input.variantKey));
+    }
+    if (input.clusterId !== undefined) {
+      conditions.push(eq(cases.clusterId, input.clusterId));
+    }
+    if (input.assigneeId !== undefined) {
+      conditions.push(eq(cases.assigneeId, input.assigneeId));
+    }
+    if (input.signalType !== undefined) {
+      conditions.push(eq(cases.signalType, input.signalType));
     }
     if (input.cursor !== undefined) {
       const condition = cursorCondition(input.cursor);
@@ -428,6 +540,7 @@ export const getCaseAction = defineAction<z.infer<typeof getInput>, CaseDto>({
         latestAttributionRun,
       ),
       allowedTransitions: allowedTransitions(row.status),
+      allowed_transitions: allowedTransitions(row.status),
     };
   },
 });

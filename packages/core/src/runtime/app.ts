@@ -1,8 +1,11 @@
 import { Hono } from "hono";
 import { actionRoutes } from "../routes/actions";
 import { auditRoutes } from "../routes/audit";
+import { caseRoutes } from "../routes/cases";
 import { authRoutes, setupRoutes } from "../routes/auth";
 import { demoRoutes } from "../routes/demo";
+import { ingestRoutes } from "../routes/ingest";
+import { integrationRoutes } from "../routes/integrations";
 import { webhookRoutes } from "../routes/webhooks";
 import { type AppEnv, withServices } from "./context";
 import { sanitizeError } from "./errors";
@@ -47,6 +50,9 @@ export function createApp(
   api.route("/auth", authRoutes);
   api.route("/setup", setupRoutes);
   api.route("/actions", actionRoutes);
+  api.route("/cases", caseRoutes);
+  api.route("/ingest", ingestRoutes);
+  api.route("/integrations", integrationRoutes);
   api.route("/webhooks", webhookRoutes);
   api.route("/audit-logs", auditRoutes);
   // Public demo endpoints (status is world-readable; reset/search/LLM carry

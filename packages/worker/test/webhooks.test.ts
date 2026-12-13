@@ -246,14 +246,19 @@ describe("webhook report", () => {
     ).toMatchObject({ variantId: "exp-2:B", variantKey: "B" });
   });
 
-  it("rejects key-only variant tags", async () => {
+  it("accepts key-only variant tags (variant_key no longer needs variant_id)", async () => {
     const cookie = await registerAdmin();
     const created = await createToken(cookie, "webhook-key-only");
     const response = await report(
       { query: "key only webhook", variantKey: "B" },
       bearer(created.token),
     );
-    expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ error: "invalid_params" });
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as { caseId: string };
+    const [row] = await db
+      .select()
+      .from(cases)
+      .where(eq(cases.id, body.caseId));
+    expect(row).toMatchObject({ variantId: null, variantKey: "B" });
   });
 });

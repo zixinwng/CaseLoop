@@ -1,8 +1,15 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { findCase, eventActor } from "../actions/case";
 import { findLlmProvider } from "../actions/llm-provider";
 import type { Actor } from "../actions/types";
 import { writeAuditLog } from "../audit/log";
+import { findCluster } from "../cluster/assignment";
+import {
+  filterEvidenceRefs,
+  proposeClusterAttribution,
+  type ClusterAttributionCaseInput,
+} from "../cluster/attribution";
+import { resolveProviderConfig } from "../cluster/provider";
 import {
   decryptCredential,
   loadCredentialKey,
@@ -12,6 +19,9 @@ import {
   attributions,
   attributionRuns,
   caseEvents,
+  cases,
+  problemClusters,
+  snapshots,
 } from "../db/schema";
 import {
   runEvidenceSteps,
@@ -136,6 +146,205 @@ async function writeTimelineEvent(
   });
 }
 
+function parseStringArray(raw: string | null): string[] {
+  if (raw === null) return [];
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (Array.isArray(value)) {
+      return value.filter((item): item is string => typeof item === "string");
+    }
+  } catch {
+    // Corrupt data degrades to no tags rather than failing the pass.
+  }
+  return [];
+}
+
+function parseSnapshotItems(
+  raw: string,
+): { rank: number; title: string | null; category: string | null }[] {
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!Array.isArray(value)) return [];
+    return value
+      .filter(
+        (item): item is Record<string, unknown> =>
+          item !== null && typeof item === "object",
+      )
+      .slice(0, 20)
+      .map((item, index) => ({
+        rank: typeof item.rank === "number" ? item.rank : index + 1,
+        title: typeof item.title === "string" ? item.title : null,
+        category: typeof item.category === "string" ? item.category : null,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+async function auditClusterFailure(
+  db: Database,
+  tenantId: string,
+  clusterId: string,
+  llmError: string,
+): Promise<void> {
+  await writeAuditLog(db, {
+    tenantId,
+    userId: null,
+    action: "cluster.attribution_failed",
+    entity: "cluster",
+    entityId: clusterId,
+    detail: { llmError },
+  });
+}
+
+/**
+ * L3 for one cluster. A missing provider, invalid model output or a failed
+ * call leaves the cluster untouched and `open`, with an audit trail.
+ */
+async function processClusterAttribution(
+  deps: AttributionConsumerDeps,
+  message: { tenantId: string; clusterId: string },
+): Promise<void> {
+  const { db, services, fetchFn } = deps;
+  const cluster = await findCluster(db, message.tenantId, message.clusterId);
+  if (cluster === undefined) {
+    console.warn(
+      `attribution: cluster ${message.clusterId} not found for tenant ${message.tenantId}`,
+    );
+    return;
+  }
+  if (cluster.status === "closed") return;
+
+  const provider = await resolveProviderConfig(
+    db,
+    services,
+    message.tenantId,
+    "attribution",
+  );
+  if (provider === null) {
+    await auditClusterFailure(
+      db,
+      message.tenantId,
+      cluster.id,
+      "llm_not_configured",
+    );
+    return;
+  }
+
+  const memberCases = await db
+    .select()
+    .from(cases)
+    .where(
+      and(
+        eq(cases.tenantId, message.tenantId),
+        eq(cases.clusterId, cluster.id),
+      ),
+    )
+    .orderBy(desc(cases.affectedPv), desc(cases.id))
+    .limit(5);
+
+  const caseInputs: ClusterAttributionCaseInput[] = [];
+  const snapshotIds: string[] = [];
+  for (const member of memberCases) {
+    const [snapshot] = await db
+      .select()
+      .from(snapshots)
+      .where(eq(snapshots.caseId, member.id))
+      .orderBy(desc(snapshots.createdAt), desc(snapshots.id))
+      .limit(1);
+    if (snapshot !== undefined) snapshotIds.push(snapshot.id);
+
+    const [attribution] = await db
+      .select()
+      .from(attributions)
+      .where(eq(attributions.caseId, member.id))
+      .orderBy(desc(attributions.createdAt), desc(attributions.id))
+      .limit(1);
+
+    caseInputs.push({
+      caseId: member.id,
+      query: member.query,
+      symptomTags: parseStringArray(member.symptomTagsJson),
+      reasons: parseStringArray(member.reasonsJson),
+      affectedPv: member.affectedPv,
+      ...(snapshot === undefined
+        ? {}
+        : {
+            snapshotId: snapshot.id,
+            snapshotItems: parseSnapshotItems(snapshot.items),
+          }),
+      attribution:
+        attribution === undefined
+          ? null
+          : {
+              category: attribution.category,
+              hypothesis: attribution.hypothesis,
+            },
+    });
+  }
+
+  try {
+    const proposal = await proposeClusterAttribution(
+      { fetchFn, ai: services.ai },
+      provider,
+      {
+        cluster: {
+          title: cluster.title,
+          signalBucket: cluster.signalBucket,
+          caseCount: cluster.caseCount,
+          affectedPv: cluster.affectedPv,
+        },
+        cases: caseInputs,
+      },
+    );
+
+    await db
+      .update(problemClusters)
+      .set({
+        title: proposal.title,
+        rootCauseCategory: proposal.root_cause_category,
+        rootCauseSummary: proposal.root_cause_summary,
+        confidence: proposal.confidence,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(problemClusters.id, cluster.id),
+          eq(problemClusters.tenantId, message.tenantId),
+        ),
+      );
+
+    await writeAuditLog(db, {
+      tenantId: message.tenantId,
+      userId: null,
+      action: "cluster.attribution",
+      entity: "cluster",
+      entityId: cluster.id,
+      detail: {
+        rootCauseCategory: proposal.root_cause_category,
+        confidence: proposal.confidence,
+        recommendation: proposal.recommendation,
+        suggestedMergeClusterIds: proposal.suggested_merge_cluster_ids,
+        evidenceRefs: filterEvidenceRefs(proposal.evidence_refs, {
+          caseIds: memberCases.map((member) => member.id),
+          snapshotIds,
+        }),
+      },
+    });
+  } catch (error) {
+    if (error instanceof LlmError) {
+      await auditClusterFailure(
+        db,
+        message.tenantId,
+        cluster.id,
+        error.code,
+      );
+      return;
+    }
+    throw error;
+  }
+}
+
 /**
  * Consume one CASE_ATTRIBUTION message.
  *
@@ -151,11 +360,7 @@ export async function processAttributionMessage(
   const { db, services, fetchFn } = deps;
 
   if (message.kind === "cluster") {
-    // Cluster-level attribution lands in Batch 2; until then the message is
-    // acknowledged without side effects so the cluster stays `open`.
-    console.warn(
-      `attribution: cluster ${message.clusterId} attribution is not enabled yet`,
-    );
+    await processClusterAttribution(deps, message);
     return;
   }
 

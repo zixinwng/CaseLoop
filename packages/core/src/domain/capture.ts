@@ -63,6 +63,15 @@ export interface CaptureSnapshotInput {
   trigger: SnapshotTrigger;
 }
 
+export interface CaptureIngestSnapshotInput {
+  tenantId: string;
+  connectorId: string;
+  query: string;
+  items: NormalizedItem[];
+  caseId?: string;
+  actor?: Actor;
+}
+
 function systemActor(tenantId: string): Actor {
   return {
     type: "system",
@@ -246,6 +255,88 @@ export async function captureSnapshotCore(
     truncated: raw.truncated,
     diffSummary,
     trigger: input.trigger,
+    createdAt: now,
+  };
+}
+
+/**
+ * Snapshot supplied by an upstream system (QueryJudge top-k, online signal,
+ * import). It never touches `search_connectors`: the pseudo connector id keeps
+ * the origin visible (`queryjudge:<project_id>` / `ingest:<source>`).
+ */
+export async function captureIngestSnapshotCore(
+  deps: CaptureSnapshotDeps,
+  input: CaptureIngestSnapshotInput,
+): Promise<SnapshotDto> {
+  const { db } = deps;
+  const actor = input.actor ?? systemActor(input.tenantId);
+
+  const previous = await findPreviousSnapshot(
+    db,
+    input.tenantId,
+    input.caseId,
+    input.connectorId,
+    input.query,
+  );
+  const diffSummary =
+    previous === undefined
+      ? null
+      : computeDiff(parseItems(previous.items), input.items);
+
+  const id = crypto.randomUUID();
+  const now = new Date();
+  const row: typeof snapshots.$inferInsert = {
+    id,
+    tenantId: input.tenantId,
+    caseId: input.caseId ?? null,
+    connectorId: input.connectorId,
+    query: input.query,
+    items: JSON.stringify(input.items),
+    rawJson: null,
+    truncated: false,
+    diffSummary: diffSummary === null ? null : JSON.stringify(diffSummary),
+    trigger: "ingest",
+    createdAt: now,
+  };
+
+  const caseId = input.caseId;
+  if (caseId === undefined) {
+    await db.insert(snapshots).values(row);
+  } else {
+    await db.unitOfWork((tx) => [
+      tx.insert(snapshots).values(row),
+      tx.insert(caseEvents).values({
+        id: crypto.randomUUID(),
+        caseId,
+        ...eventActor(actor),
+        kind: "snapshot",
+        payload: JSON.stringify({
+          snapshotId: id,
+          connectorId: input.connectorId,
+          query: input.query,
+          trigger: "ingest",
+          itemCount: input.items.length,
+        }),
+        createdAt: now,
+      }),
+      tx
+        .update(cases)
+        .set({ updatedAt: now })
+        .where(eq(cases.id, caseId)),
+    ]);
+  }
+
+  return {
+    id,
+    tenantId: input.tenantId,
+    caseId: input.caseId ?? null,
+    connectorId: input.connectorId,
+    query: input.query,
+    items: input.items,
+    rawJson: null,
+    truncated: false,
+    diffSummary,
+    trigger: "ingest",
     createdAt: now,
   };
 }

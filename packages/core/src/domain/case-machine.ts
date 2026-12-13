@@ -120,6 +120,8 @@ export interface CaseDto {
   latestAttributionRun?: AttributionRunSummary;
   /** Server-provided state-machine edges for this case. */
   allowedTransitions?: CaseStatus[];
+  /** Contract field name (`allowed_transitions[]`). */
+  allowed_transitions?: CaseStatus[];
   deduped?: boolean;
 }
 

@@ -240,7 +240,7 @@ export async function callChatCompletion(
 // ---------------------------------------------------------------------------
 
 /** Wrap untrusted data so it stays a single JSON value inside the prompt. */
-function fencedJson(value: unknown): string {
+export function fencedJson(value: unknown): string {
   // JSON.stringify escapes newlines, so external text cannot close the fence.
   return `\`\`\`json\n${JSON.stringify(value)}\n\`\`\``;
 }
@@ -250,7 +250,7 @@ function fencedJson(value: unknown): string {
  * sometimes wrap JSON in prose or a code fence; anything that is not a
  * parseable object is a bad response.
  */
-function extractJsonObject(raw: string): unknown {
+export function extractJsonObject(raw: string): unknown {
   const start = raw.indexOf("{");
   if (start === -1) {
     throw new LlmError("llm_bad_response", "output contains no JSON object");

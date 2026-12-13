@@ -1,5 +1,6 @@
 import { processAttributionMessage } from "@caseloop/core/attribution/consumer";
 import { processEnrichMessage } from "@caseloop/core/enrich/consumer";
+import { processIngestMessage } from "@caseloop/core/ingest/consumer";
 import {
   actionServices,
   type AttributionQueueMessage,
@@ -68,18 +69,13 @@ export function buildRuntime(
       processEnrichMessage({ db, services: actions(), fetchFn }, body),
   });
 
-  // Batch 2 wires the L1/L2 ingest consumer; the queue exists so producers can
-  // already persist work.
   const ingest = createDbQueue<IngestQueueMessage>({
     db,
     queue: "case-ingest",
     concurrency: config.queueConcurrency,
     limiter,
-    consumer: async (body) => {
-      console.warn(
-        `ingest: no consumer registered yet (tenant ${body.tenantId})`,
-      );
-    },
+    consumer: (body) =>
+      processIngestMessage({ db, services: actions(), fetchFn }, body),
   });
 
   const attribution = createDbQueue<AttributionQueueMessage>({

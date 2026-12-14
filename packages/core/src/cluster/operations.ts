@@ -23,6 +23,7 @@ import {
 import { resolveProviderConfig } from "./provider";
 import { signalBucketFor } from "./rules";
 import { maybeEnqueueClusterAttribution } from "./attribution";
+import { removeSuggestionReferences } from "./suggestions";
 
 /**
  * Cluster merge / split / recluster transactions (design D7). Aggregates are
@@ -106,6 +107,8 @@ export async function mergeClusters(
   for (const id of sourceIds) {
     await recomputeCluster(deps.db, tenantId, id);
   }
+  // Source clusters are now closed: drop dangling AI merge suggestions.
+  await removeSuggestionReferences(deps.db, tenantId, sourceIds);
 
   const updated = await findCluster(deps.db, tenantId, target.id);
   if (updated === undefined) throw new ActionError(404, "not_found");

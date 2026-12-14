@@ -305,6 +305,11 @@ async function processClusterAttribution(
         rootCauseCategory: proposal.root_cause_category,
         rootCauseSummary: proposal.root_cause_summary,
         confidence: proposal.confidence,
+        recommendation: proposal.recommendation,
+        suggestedMergeClusterIdsJson:
+          proposal.suggested_merge_cluster_ids.length === 0
+            ? null
+            : JSON.stringify(proposal.suggested_merge_cluster_ids),
         updatedAt: new Date(),
       })
       .where(

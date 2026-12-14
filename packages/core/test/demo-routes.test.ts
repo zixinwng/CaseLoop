@@ -43,6 +43,29 @@ describe("demo data source routes", () => {
     expect((await a.request("/api/demo/llm/v1/chat/completions", { method: "POST", body: "{" })).status).toBe(400);
   });
 
+  it("serves the RulePilot handoff mock only in demo mode", async () => {
+    const payload = JSON.stringify({
+      event: "cluster.handoff",
+      cluster_id: "demo-cluster-01",
+    });
+    const off = await app(false).request(
+      "/api/demo/rulepilot/v1/webhooks/caseloop",
+      { method: "POST", headers: { "content-type": "application/json" }, body: payload },
+    );
+    expect(off.status).toBe(404);
+
+    const res = await app(true).request(
+      "/api/demo/rulepilot/v1/webhooks/caseloop",
+      { method: "POST", headers: { "content-type": "application/json" }, body: payload },
+    );
+    expect(res.status).toBe(202);
+    expect(await res.json()).toMatchObject({
+      ok: true,
+      cluster_id: "demo-cluster-01",
+      workbench_url: "/demo/rulepilot",
+    });
+  });
+
   it("rejects non-object JSON bodies with 400", async () => {
     const a = app(true);
     for (const body of ["null", "[]", "true"]) {

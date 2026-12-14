@@ -39,6 +39,8 @@ Commands:
   cluster get <cluster_id>
   cluster merge <cluster_id...> [--target <cluster_id>]
   cluster split <cluster_id> --case <case_id> [--case <case_id>...] [--target <cluster_id>] [--title <title>]
+  cluster attribute <cluster_id>
+  cluster push <cluster_id> [--idempotency-key <key>]
   ingest --file <json> [--source <source>]
   import --file <csv|jsonl> [--format <csv|jsonl>] [--dry-run] [--skip-invalid]
   qj sync --round-id <round_id> [--max-score <score>] [--project-id <id>]
@@ -461,6 +463,42 @@ async function clusterCommand(
         (value) =>
           isRecord(value) && typeof value.cluster_id === "string"
             ? `moved ${String(value.moved_cases)} case(s) into ${value.cluster_id}`
+            : formatValue(value),
+      );
+    }
+
+    case "attribute": {
+      const clusterId = required(rest[0], "cluster id");
+      const client = apiClient(args, deps);
+      const result = await client.request("cluster.runAttribution", {
+        cluster_id: clusterId,
+      });
+      return printResult(
+        args,
+        deps,
+        result,
+        (value) =>
+          isRecord(value) && value.enqueued === true
+            ? `enqueued attribution for ${clusterId}`
+            : `attribution queue unavailable for ${clusterId}`,
+      );
+    }
+
+    case "push": {
+      const clusterId = required(rest[0], "cluster id");
+      const input: Record<string, unknown> = { cluster_id: clusterId };
+      if (args.options["idempotency-key"] !== undefined) {
+        input.idempotency_key = args.options["idempotency-key"];
+      }
+      const client = apiClient(args, deps);
+      const result = await client.request("cluster.pushToRulePilot", input);
+      return printResult(
+        args,
+        deps,
+        result,
+        (value) =>
+          isRecord(value) && typeof value.handoff_id === "string"
+            ? `handoff ${value.handoff_id} sent${typeof value.workbench_url === "string" ? ` → ${value.workbench_url}` : ""}`
             : formatValue(value),
       );
     }

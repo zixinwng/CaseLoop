@@ -150,6 +150,9 @@ describe("GET /v1/dashboard", () => {
         csv_import: 0,
       },
       pending_verification: 0,
+      pending_attribution_clusters: 0,
+      merge_suggestion_clusters: 0,
+      handoff_sent_clusters: 0,
     });
   });
 

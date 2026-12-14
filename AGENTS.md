@@ -6,8 +6,8 @@
 - **技术栈**：TypeScript、Hono、Drizzle ORM（SQLite / Cloudflare D1）、Vue 3 + Pinia + Vue I18n、Vitest、Node.js `>=22`。
 - **目录结构**：
   - `packages/core`：共享领域模型、Drizzle Schema/Migrations、Action 目录（`packages/core/src/actions/`）与 Hono 路由
-  - `packages/core/src/ingest`：L1 多源入池（`ingestBadcases`）、CSV/JSONL 导入与 `webhook_deliveries` 项级幂等
-  - `packages/core/src/cluster`：L2 规则/Embedding 归簇（`assignment.ts`、`rules.ts`、`embedding.ts`）、L3 簇级根因归因与阈值入队，以及簇读模型（`read.ts`）与 merge/split/recluster 事务（`operations.ts`）
+  - `packages/core/src/ingest`：L1 多源入池（`ingestBadcases`）、CSV/JSONL 导入、`webhook_deliveries` 项级幂等，以及关闭问题复发重开（`reopen.ts`：条件 `UPDATE ... WHERE status='closed'` + 复发计数/事件/审计）
+  - `packages/core/src/cluster`：L2 规则/向量归簇（`assignment.ts`、`rules.ts`、`embedding.ts`）、L3 簇级根因归因与阈值/强制入队（`attribution.ts`）、结构化 AI 建议读写（`suggestions.ts`）、簇读模型（`read.ts`）、merge/split/recluster 事务（`operations.ts`）与 RulePilot 一键 handoff（`handoff.ts`）
   - `packages/core/src/webhooks`：HMAC-SHA256 原始 body 验签与统一 Header 读取（`signature.ts`、`verify.ts`）、`webhook_deliveries` 幂等账本与 7 天保留（`deliveries.ts`）、姐妹链接租户解析（`resolve.ts`）
   - `packages/core/src/qj`：只读 QueryJudge 低分拉取（`client.ts`）与 `qj.sync` 同步（`sync.ts`）
   - `packages/core/drizzle`：显式迁移链；Batch 1 起 `0008a_governance_cleanup` → 回填脚本 → `0008b_governance_constraints` 三阶段执行
@@ -15,20 +15,30 @@
   - `packages/worker`：Cloudflare Workers + D1 + Queue 宿主（`case-enrich` / `case-ingest` / `case-attribution`）
   - `packages/server`：Node.js + better-sqlite3 本地/自托管宿主
   - `packages/web`：Vue 3 前端工作台（`/dashboard`、`/cases`、`/cases/:id`、`/clusters`、`/clusters/:id`、`/report`、`/admin/integrations`、`/admin/llm-providers` 等；旧 `/admin/qj-integration` 重定向到 `/admin/integrations`）
+  - `packages/web/src/ui`：QJ 对齐令牌（4/6/8px 圆角、青蓝 `#0E7490`/`#22D3EE`、冷灰画布）与共享原语 `PageHeader` / `FilterBar` / `DataTable` / `AppButton` / `EmptyState` / `ErrorState` / `AppSkeleton` / `BrandLockup`；旧 `UiButton` / `UiTable` 已删除
+  - `packages/web/src/utils/ui.ts`：表格状态机（加载/错误/空/行互斥）、移动断点与分页纯函数
   - `packages/web/src/utils`：工作台纯函数（簇排序/筛选/合并选择、Case 更新与导入校验、治理指标映射），组件测试以这些模块为主
   - `packages/api-client` / `packages/cli` / `packages/mcp`：HTTP 客户端、`cl` CLI 与 `caseloop-mcp` 服务
   - `openspec/specs/`：基线规格文档（Living Specs）
 - **多源入池与聚合入口**（Batch 2 起）：
   - `POST /v1/ingest/badcases`（`cases:ingest` Token 或 HMAC）、`POST /v1/cases/import`（CSV/JSONL + `dry_run`）、`POST /v1/integrations/queryjudge/sync`、`POST /v1/webhooks/queryjudge`
   - `query_hash` 统一由 `packages/core/src/domain/query-hash.ts` 计算，禁止各端自行实现
-  - 入池自动执行 L1 合并 → L2 归簇 → （达到阈值/新簇）`CASE_ATTRIBUTION` 簇级 L3；无 Embedding/LLM 时自动降级为规则模式或保持 `open`
+  - 入池自动执行 L1 合并/复发重开 → L2 归簇 → （达到阈值/新簇）`CASE_ATTRIBUTION` 簇级 L3；无向量模型/LLM 时自动降级为规则模式或保持 `open`
+  - 同租户同 `query_hash` 且无未关闭问题时，最近关闭问题置为 `reopened` 并合并；Ingest / Import / QJ sync / `case.create` 全部复用，`reopened` 为新增可选响应字段
   - `case.create` 支持 `signalType`、`affectedPv`、`symptomTags`、`reasons`、`experimentId`、`sourceRoundId`，`variantKey` 不再依赖 `variantId`
 - **簇治理与跨项目闭环**（Batch 3 起）：
-  - `GET /v1/clusters`（`status` CSV、`root_cause_category`、`signal_bucket`、`source`、`assignee_id`、`q`、`limit`、`cursor`，默认 `affected_pv DESC`）、`GET/PATCH /v1/clusters/:cluster_id`、`POST /v1/clusters/merge`、`POST /v1/clusters/:cluster_id/split|recluster`、`GET /v1/dashboard`
+  - `GET /v1/clusters`（`status` CSV、`root_cause_category`、`signal_bucket`、`source`、`assignee_id`、`q`、`attention`、`limit`、`cursor`，默认 `affected_pv DESC`）、`GET/PATCH /v1/clusters/:cluster_id`、`POST /v1/clusters/merge`、`POST /v1/clusters/:cluster_id/split|recluster|attribution|push`、`GET /v1/dashboard`
+  - 簇 DTO 新增 `recommendation`、`suggested_merge_cluster_ids`、`suggested_merge_clusters`、`last_handoff`；`attention=pending_attribution|merge_suggestion|handoff_sent`；dashboard 新增 `pending_attribution_clusters`、`merge_suggestion_clusters`、`handoff_sent_clusters`
+  - `cluster.runAttribution`（强制一次 L3，closed 409，队列缺失 `{enqueued:false}`）；`cluster.pushToRulePilot`（`POST /v1/clusters/:id/push`，`Idempotency-Key`，HMAC-SHA256 + `cluster_handoffs`，未配置链接 409、上游失败 502）
   - `GET/PATCH /v1/cases/:id`：`PATCH` 接受 `assignee_id` / `severity` / `cluster_id` / `linked_ruleset_version` / `linked_experiment_id`（`null` 表示解除），`GET` 返回 `allowed_transitions[]`
   - `POST /v1/webhooks/rulepilot`（`ruleset.published` → `fixing`；`ruleset.rolled_back` → `attributed`）与 `POST /v1/webhooks/trafficlab`（仅 `human_confirmed: true` 的 `rollout`/`rollback` 改状态，支持 `all_decisions` / `auto_close_verified`）；两者均验签、`delivery_id` 幂等且状态与交付行同事务
   - `sisterLink.list/create/update/delete` 动作：AES-256-GCM 加密，读取仅返回 `has_token`；`CREDENTIAL_KEY` 缺失时 fail-closed `503 encryption_not_configured`
   - 簇/仪表盘契约使用 `snake_case`，Case 动作沿用 `camelCase`，REST 路由负责映射；`cl` CLI 新增 `cluster list|get|merge|split`、`ingest`、`import`、`qj sync`
+- **AI 问题簇工作台**（Batch 5 起）：
+  - 信息架构以 AI 问题簇为主：侧栏 运行（总览 / AI 问题簇 / 明细问题）、资产、AI、设置；`/clusters` 默认「待确认归因」，支持 `attention` 参数与建议合并列
+  - `/dashboard` 先展示三个注意力队列、待确认归因与建议合并对；`/clusters/:id` 支持确认/驳回/重跑 AI/推送 RulePilot 与 handoff 状态；`/cases/:id` 支持运行 AI 归因、历史对比与快照 diff
+  - 文案统一收口在 `packages/web/src/locales/zh-CN.ts`，`terminology.test.ts` 守护禁用词；`tokens.test.ts` 守护 QJ 令牌与 WCAG AA 对比度
+
 - **Web 工作台数据流**（Batch 4 起）：
   - 簇 / 治理总览 / CSV 导入走 REST：`/api/clusters`、`/api/clusters/:id`、`/api/dashboard`、`/api/cases/import`（Vite 只代理 `/api`，不要在 web 内写死 `/v1`）
   - Case 创建/列表/迁移仍走动作桥 `/api/actions/*`；Case 更新、负责人、移簇与关联使用 `PATCH /api/cases/:id`（`snake_case`）
@@ -36,13 +46,15 @@
   - 只读成员（viewer）隐藏所有写入口；Case 详情只消费服务端 `allowed_transitions[]`
 - **常用构建与测试命令**：
   - 全量测试：`pnpm -r test`（或 `pnpm test`）
+  - 全量类型检查：`pnpm -r typecheck`
   - Web 测试：`pnpm --filter web test`
   - 客户端边界检查：`pnpm check:client-boundary`
   - 构建前端：`pnpm build:web`
   - 单包类型检查：`pnpm --filter @caseloop/core typecheck`（`@caseloop/server` / `@caseloop/cli` / `worker` 同理）
   - Schema 迁移生成：`pnpm --filter @caseloop/core db:generate`
   - `query_hash` 回填：`node packages/core/scripts/backfill-query-hash.mjs --db <sqlite> [--dry-run]`（D2 算法：`sha256(lowercase(collapseWhitespace(trim(NFKC(query)))))`）
-  - OpenSpec 校验：`openspec validate caseloop-governance-alignment --strict`
+  - OpenSpec 校验：`openspec validate <change-name> --strict`
+  - Demo reset 需 `DEMO_RESET_TOKEN` 与 `CREDENTIAL_KEY`；Demo LLM/搜索/RulePilot handoff mock 仅在 `DEMO_MODE=true` 可用
 
 ---
 

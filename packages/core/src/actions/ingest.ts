@@ -33,6 +33,7 @@ export const ingestCasesAction = defineAction<
     detail: (out) => ({
       ingested: out.ingested,
       deduplicated: out.deduplicated,
+      reopened: out.reopened ?? 0,
       clusterIds: out.cluster_ids,
     }),
   },

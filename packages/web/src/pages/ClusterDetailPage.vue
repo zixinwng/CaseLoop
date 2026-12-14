@@ -5,15 +5,17 @@ import { RouterLink, useRoute, useRouter } from "vue-router";
 import { ApiError } from "../api/client";
 import {
   getCluster,
-  reclusterCluster,
+  pushClusterToRulePilot,
+  runClusterAttribution,
   splitCluster,
   updateCluster,
   type ClusterDetailDto,
   type ClusterEventDto,
 } from "../api/governance";
 import { useAuthStore } from "../stores/auth";
+import AppButton from "../ui/AppButton.vue";
+import PageHeader from "../ui/PageHeader.vue";
 import UiBadge from "../ui/UiBadge.vue";
-import UiButton from "../ui/UiButton.vue";
 import UiCard from "../ui/UiCard.vue";
 import UiInput from "../ui/UiInput.vue";
 import UiTimeline from "../ui/UiTimeline.vue";
@@ -227,17 +229,84 @@ async function rejectAttribution(): Promise<void> {
 
 async function rerunAttribution(): Promise<void> {
   if (cluster.value === null || busy.value !== null) return;
-  busy.value = "recluster";
+  busy.value = "attribution-run";
   try {
-    const result = await reclusterCluster(cluster.value.cluster_id);
-    noticeKey.value = "page.clusterDetail.notices.reclustered";
-    noticeParams.value = {
-      processed: result.processed,
-      moved: result.moved_cases,
-    };
+    const result = await runClusterAttribution(cluster.value.cluster_id);
+    noticeKey.value = result.enqueued
+      ? "page.clusterDetail.notices.attributionEnqueued"
+      : "page.clusterDetail.notices.attributionNotEnqueued";
     await load();
   } catch (error) {
     errorKey.value = errorKeyFor(error);
+  } finally {
+    busy.value = null;
+  }
+}
+
+const editingRecommendation = ref(false);
+const recommendationDraft = ref("");
+const suggestionsDraft = ref("");
+const recommendationError = ref<string | null>(null);
+
+function openRecommendationEdit(): void {
+  if (cluster.value === null) return;
+  recommendationDraft.value = cluster.value.recommendation ?? "";
+  suggestionsDraft.value = (cluster.value.suggested_merge_cluster_ids ?? []).join(
+    ", ",
+  );
+  recommendationError.value = null;
+  editingRecommendation.value = true;
+}
+
+async function saveRecommendation(): Promise<void> {
+  if (cluster.value === null || busy.value !== null) return;
+  busy.value = "recommendation";
+  recommendationError.value = null;
+  const ids = suggestionsDraft.value
+    .split(/[,\s]+/u)
+    .map((id) => id.trim())
+    .filter((id) => id !== "");
+  try {
+    cluster.value = await updateCluster(cluster.value.cluster_id, {
+      recommendation: recommendationDraft.value.trim() || null,
+      suggested_merge_cluster_ids: ids.length === 0 ? null : ids,
+    });
+    editingRecommendation.value = false;
+    noticeKey.value = "page.clusterDetail.notices.recommendationSaved";
+  } catch (error) {
+    recommendationError.value = errorKeyFor(error, "page.clusterDetail.errors");
+  } finally {
+    busy.value = null;
+  }
+}
+
+const pushError = ref<string | null>(null);
+const pushed = ref<{ handoffId: string; workbenchUrl: string | null } | null>(
+  null,
+);
+
+async function pushToRulePilot(): Promise<void> {
+  if (cluster.value === null || busy.value !== null) return;
+  busy.value = "push";
+  pushError.value = null;
+  try {
+    // A stable key means a failed retry reuses the same delivery id.
+    const result = await pushClusterToRulePilot(
+      cluster.value.cluster_id,
+      `cluster-${cluster.value.cluster_id}`,
+    );
+    pushed.value = {
+      handoffId: result.handoff_id,
+      workbenchUrl: result.workbench_url,
+    };
+    noticeKey.value = "page.clusterDetail.notices.handoffSent";
+    await load();
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "integration_not_configured") {
+      pushError.value = "page.clusterDetail.handoff.notConfigured";
+    } else {
+      pushError.value = errorKeyFor(error, "page.clusterDetail.handoff.errors");
+    }
   } finally {
     busy.value = null;
   }
@@ -424,12 +493,12 @@ onMounted(load);
         >
           {{ t(`page.clusterDetail.linkage.${badge.kind}`) }}：{{ badge.value }}
         </button>
-        <UiButton variant="secondary" :disabled="readOnly" @click="openLinkage">
+        <AppButton variant="secondary" :disabled="readOnly" @click="openLinkage">
           {{ t("page.clusterDetail.linkage.bind") }}
-        </UiButton>
-        <UiButton variant="secondary" @click="exportCluster">
+        </AppButton>
+        <AppButton variant="secondary" @click="exportCluster">
           {{ t("page.clusterDetail.export") }}
-        </UiButton>
+        </AppButton>
       </div>
     </header>
 
@@ -455,14 +524,14 @@ onMounted(load);
                 :placeholder="t('page.clusterDetail.assignee.placeholder')"
                 :disabled="readOnly || busy !== null"
               />
-              <UiButton
+              <AppButton
                 v-if="!readOnly"
                 variant="secondary"
                 :disabled="busy !== null"
                 @click="saveAssignee"
               >
                 {{ busy === "assignee" ? t("page.clusterDetail.saving") : t("page.clusterDetail.save") }}
-              </UiButton>
+              </AppButton>
             </dd>
           </div>
           <div>
@@ -473,7 +542,7 @@ onMounted(load);
 
         <div v-if="!readOnly && cluster.allowed_transitions.length > 0" class="status-actions">
           <span class="status-actions__label">{{ t("page.clusterDetail.transitions.label") }}</span>
-          <UiButton
+          <AppButton
             v-for="to in cluster.allowed_transitions"
             :key="to"
             variant="secondary"
@@ -487,7 +556,7 @@ onMounted(load);
                     status: t(`case.clusterStatus.${to}`),
                   })
             }}
-          </UiButton>
+          </AppButton>
         </div>
       </UiCard>
 
@@ -508,26 +577,53 @@ onMounted(load);
                       })
                 }}
               </p>
+              <div v-if="cluster.recommendation" class="recommendation">
+                <p class="recommendation__label">
+                  {{ t("page.clusterDetail.attribution.recommendation") }}
+                </p>
+                <p class="recommendation__text">{{ cluster.recommendation }}</p>
+              </div>
+              <div
+                v-if="cluster.suggested_merge_clusters.length > 0"
+                class="suggestions"
+              >
+                <p class="recommendation__label">
+                  {{ t("page.clusterDetail.attribution.suggestions") }}
+                </p>
+                <div class="chips">
+                  <RouterLink
+                    v-for="suggestion in cluster.suggested_merge_clusters"
+                    :key="suggestion.cluster_id"
+                    class="chip"
+                    :to="{
+                      name: 'cluster-detail',
+                      params: { id: suggestion.cluster_id },
+                    }"
+                  >
+                    {{ suggestion.title }}
+                  </RouterLink>
+                </div>
+              </div>
             </div>
             <div v-if="!readOnly" class="attribution__actions">
-              <UiButton
+              <AppButton
                 v-if="cluster.status === 'open'"
                 :disabled="busy !== null"
                 @click="confirmAttribution"
               >
                 {{ t("page.clusterDetail.attribution.confirm") }}
-              </UiButton>
-              <UiButton variant="secondary" :disabled="busy !== null" @click="rerunAttribution">
-                {{ busy === "recluster" ? t("page.clusterDetail.attribution.rerunning") : t("page.clusterDetail.attribution.rerun") }}
-              </UiButton>
-              <UiButton
+              </AppButton>
+              <AppButton variant="secondary" :disabled="busy !== null" @click="rerunAttribution">
+                {{ busy === "attribution-run" ? t("page.clusterDetail.attribution.rerunning") : t("page.clusterDetail.attribution.rerun") }}
+              </AppButton>
+              <AppButton
                 v-if="cluster.status === 'open' || cluster.status === 'attributed'"
                 variant="danger"
                 :disabled="busy !== null"
                 @click="rejectAttribution"
               >
                 {{ t("page.clusterDetail.attribution.reject") }}
-              </UiButton>
+              </AppButton>
             </div>
           </div>
         </template>
@@ -588,12 +684,106 @@ onMounted(load);
               {{ t(attributionError) }}
             </p>
             <div class="attribution-form__actions">
-              <UiButton type="submit" :disabled="busy !== null">
+              <AppButton type="submit" :disabled="busy !== null">
                 {{ t("page.clusterDetail.attribution.submit") }}
-              </UiButton>
+              </AppButton>
             </div>
           </form>
         </template>
+
+        <div v-if="!readOnly" class="recommendation-edit">
+          <AppButton
+            v-if="!editingRecommendation"
+            variant="secondary"
+            size="sm"
+            :disabled="busy !== null"
+            @click="openRecommendationEdit"
+          >
+            {{ t("page.clusterDetail.attribution.editRecommendation") }}
+          </AppButton>
+          <form v-else class="recommendation-form" @submit.prevent="saveRecommendation">
+            <div class="field">
+              <label for="cluster-recommendation">
+                {{ t("page.clusterDetail.attribution.recommendation") }}
+              </label>
+              <textarea
+                id="cluster-recommendation"
+                v-model="recommendationDraft"
+                class="ui-textarea"
+                rows="3"
+                :disabled="busy !== null"
+                :placeholder="t('page.clusterDetail.attribution.recommendationPlaceholder')"
+              />
+            </div>
+            <div class="field">
+              <label for="cluster-suggestions">
+                {{ t("page.clusterDetail.attribution.suggestions") }}
+              </label>
+              <UiInput
+                id="cluster-suggestions"
+                v-model="suggestionsDraft"
+                :disabled="busy !== null"
+                :placeholder="t('page.clusterDetail.attribution.suggestionsPlaceholder')"
+              />
+            </div>
+            <p v-if="recommendationError" class="page-alert" role="alert">
+              {{ t(recommendationError) }}
+            </p>
+            <div class="attribution-form__actions">
+              <AppButton variant="secondary" size="sm" @click="editingRecommendation = false">
+                {{ t("page.clusterDetail.cancel") }}
+              </AppButton>
+              <AppButton type="submit" size="sm" :disabled="busy !== null">
+                {{ t("page.clusterDetail.save") }}
+              </AppButton>
+            </div>
+          </form>
+        </div>
+
+        <div class="handoff">
+          <div class="handoff__status">
+            <p class="recommendation__label">{{ t("page.clusterDetail.handoff.title") }}</p>
+            <p v-if="cluster.last_handoff" class="cluster-detail__hint">
+              {{
+                t("page.clusterDetail.handoff.last", {
+                  status: t(`page.clusterDetail.handoff.status.${cluster.last_handoff.status}`),
+                  time: formatDate(cluster.last_handoff.created_at),
+                })
+              }}
+              <a
+                v-if="cluster.last_handoff.workbench_url"
+                :href="cluster.last_handoff.workbench_url"
+                target="_blank"
+                rel="noreferrer"
+              >
+                {{ t("page.clusterDetail.handoff.open") }}
+              </a>
+            </p>
+            <p v-else class="cluster-detail__hint">
+              {{ t("page.clusterDetail.handoff.never") }}
+            </p>
+            <p v-if="pushed?.workbenchUrl" class="cluster-detail__hint">
+              <a :href="pushed.workbenchUrl" target="_blank" rel="noreferrer">
+                {{ t("page.clusterDetail.handoff.open") }}
+              </a>
+            </p>
+            <p v-if="pushError" class="page-alert" role="alert">
+              {{ t(pushError) }}
+              <RouterLink to="/admin/integrations">
+                {{ t("page.clusterDetail.handoff.configure") }}
+              </RouterLink>
+            </p>
+          </div>
+          <AppButton
+            v-if="!readOnly"
+            variant="primary"
+            :loading="busy === 'push'"
+            :disabled="busy !== null"
+            @click="pushToRulePilot"
+          >
+            {{ t("page.clusterDetail.handoff.push") }}
+          </AppButton>
+        </div>
       </UiCard>
 
       <UiCard :title="t('page.clusterDetail.sections.representatives')">
@@ -634,9 +824,9 @@ onMounted(load);
           {{ t("page.clusterDetail.representatives.empty") }}
         </p>
         <div v-if="!readOnly" class="representatives__actions">
-          <UiButton variant="secondary" :disabled="busy !== null" @click="openSplit">
+          <AppButton variant="secondary" :disabled="busy !== null" @click="openSplit">
             {{ t("page.clusterDetail.split.action") }}
-          </UiButton>
+          </AppButton>
         </div>
       </UiCard>
 
@@ -653,9 +843,9 @@ onMounted(load);
         <div class="modal" role="dialog" aria-modal="true" :aria-label="t('page.clusterDetail.linkage.title')">
           <header class="modal__header">
             <h2>{{ t("page.clusterDetail.linkage.title") }}</h2>
-            <UiButton variant="ghost" @click="closeLinkage">
+            <AppButton variant="ghost" @click="closeLinkage">
               {{ t("page.clusterDetail.close") }}
-            </UiButton>
+            </AppButton>
           </header>
           <p class="modal__subtitle">{{ t("page.clusterDetail.linkage.subtitle") }}</p>
           <form class="modal__form" @submit.prevent="saveLinkage">
@@ -685,12 +875,12 @@ onMounted(load);
               {{ t(linkageError) }}
             </p>
             <footer class="modal__footer">
-              <UiButton variant="secondary" :disabled="busy !== null" @click="closeLinkage">
+              <AppButton variant="secondary" :disabled="busy !== null" @click="closeLinkage">
                 {{ t("page.clusterDetail.cancel") }}
-              </UiButton>
-              <UiButton type="submit" :disabled="busy !== null">
+              </AppButton>
+              <AppButton type="submit" :disabled="busy !== null">
                 {{ t("page.clusterDetail.save") }}
-              </UiButton>
+              </AppButton>
             </footer>
           </form>
         </div>
@@ -700,9 +890,9 @@ onMounted(load);
         <div class="modal" role="dialog" aria-modal="true" :aria-label="t('page.clusterDetail.split.title')">
           <header class="modal__header">
             <h2>{{ t("page.clusterDetail.split.title") }}</h2>
-            <UiButton variant="ghost" @click="closeSplit">
+            <AppButton variant="ghost" @click="closeSplit">
               {{ t("page.clusterDetail.close") }}
-            </UiButton>
+            </AppButton>
           </header>
           <p class="modal__subtitle">{{ t("page.clusterDetail.split.subtitle") }}</p>
 
@@ -746,15 +936,15 @@ onMounted(load);
               {{ t(splitError) }}
             </p>
             <footer class="modal__footer">
-              <UiButton variant="secondary" :disabled="busy !== null" @click="closeSplit">
+              <AppButton variant="secondary" :disabled="busy !== null" @click="closeSplit">
                 {{ t("page.clusterDetail.cancel") }}
-              </UiButton>
-              <UiButton
+              </AppButton>
+              <AppButton
                 type="submit"
                 :disabled="busy !== null || splitCases.length === 0"
               >
                 {{ busy === "split" ? t("page.clusterDetail.split.submitting") : t("page.clusterDetail.split.submit") }}
-              </UiButton>
+              </AppButton>
             </footer>
           </form>
         </div>
@@ -1071,5 +1261,63 @@ onMounted(load);
 
 .split-cases input {
   accent-color: var(--accent);
+}
+.recommendation,
+.suggestions,
+.recommendation-edit,
+.handoff {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.recommendation__label {
+  margin: 0 0 0.25rem;
+  color: var(--text-faint);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.recommendation__text {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.5rem;
+  border: 1px solid var(--accent-soft);
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent-on-tint);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.recommendation-form {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.handoff {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.handoff__status {
+  min-width: 0;
 }
 </style>

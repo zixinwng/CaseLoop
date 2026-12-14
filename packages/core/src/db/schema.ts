@@ -366,6 +366,8 @@ export const problemClusters = sqliteTable(
     }),
     rootCauseSummary: text("root_cause_summary"),
     confidence: integer("confidence"),
+    recommendation: text("recommendation"),
+    suggestedMergeClusterIdsJson: text("suggested_merge_cluster_ids_json"),
     affectedPv: integer("affected_pv").notNull().default(0),
     caseCount: integer("case_count").notNull().default(0),
     centroidEmbeddingJson: text("centroid_embedding_json"),
@@ -388,6 +390,41 @@ export const problemClusters = sqliteTable(
     ),
     index("problem_clusters_tenant_signal_idx").on(t.tenantId, t.signalBucket),
     index("problem_clusters_tenant_assignee_idx").on(t.tenantId, t.assigneeId),
+  ],
+);
+
+/**
+ * Outbound cluster handoff attempts (CaseLoop -> RulePilot). A retry with the
+ * same `(tenant_id, idempotency_key)` reuses the delivery id so the receiver
+ * can dedupe.
+ */
+export const clusterHandoffs = sqliteTable(
+  "cluster_handoffs",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    clusterId: text("cluster_id").notNull(),
+    provider: text("provider", { enum: ["rulepilot"] })
+      .notNull()
+      .default("rulepilot"),
+    idempotencyKey: text("idempotency_key").notNull(),
+    deliveryId: text("delivery_id").notNull(),
+    status: text("status", { enum: ["sent", "failed"] }).notNull(),
+    requestHash: text("request_hash").notNull(),
+    upstreamStatus: integer("upstream_status"),
+    workbenchUrl: text("workbench_url"),
+    errorCode: text("error_code"),
+    requestedBy: text("requested_by"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("cluster_handoffs_tenant_idempotency_idx").on(
+      t.tenantId,
+      t.idempotencyKey,
+    ),
+    index("cluster_handoffs_tenant_cluster_idx").on(t.tenantId, t.clusterId),
+    index("cluster_handoffs_tenant_status_idx").on(t.tenantId, t.status),
   ],
 );
 

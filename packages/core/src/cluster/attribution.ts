@@ -121,9 +121,18 @@ export async function maybeEnqueueClusterAttribution(
   clusterId: string,
   caseCount: number,
   status: string,
+  options: { force?: boolean } = {},
 ): Promise<boolean> {
-  if (status !== "open") return false;
-  if (caseCount !== 1 && caseCount !== CLUSTER_ATTRIBUTION_THRESHOLD) return false;
+  // A forced run is an explicit operator action: it skips the automatic
+  // status/threshold gate but still refuses a closed cluster.
+  if (options.force === true) {
+    if (status === "closed") return false;
+  } else {
+    if (status !== "open") return false;
+    if (caseCount !== 1 && caseCount !== CLUSTER_ATTRIBUTION_THRESHOLD) {
+      return false;
+    }
+  }
   const queue = services.attributionQueue;
   if (queue === undefined) return false;
 

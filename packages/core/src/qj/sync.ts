@@ -30,6 +30,8 @@ export interface QjSyncResult {
   round_id: string;
   ingested: number;
   deduplicated: number;
+  /** Optional additive field: closed cases reopened as recurrences. */
+  reopened?: number;
   cluster_ids: string[];
 }
 
@@ -121,6 +123,7 @@ export async function syncQueryJudgeRound(
   let cursor: string | undefined;
   let ingested = 0;
   let deduplicated = 0;
+  let reopened = 0;
   const clusterIds = new Set<string>();
 
   for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -152,6 +155,7 @@ export async function syncQueryJudgeRound(
       );
       ingested += pageResult.ingested;
       deduplicated += pageResult.deduplicated;
+      reopened += pageResult.reopened ?? 0;
       for (const clusterId of pageResult.cluster_ids) clusterIds.add(clusterId);
     }
 
@@ -163,6 +167,7 @@ export async function syncQueryJudgeRound(
     round_id: input.round_id,
     ingested,
     deduplicated,
+    ...(reopened > 0 ? { reopened } : {}),
     cluster_ids: [...clusterIds],
   };
 }

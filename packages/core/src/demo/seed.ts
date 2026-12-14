@@ -7,6 +7,7 @@ import {
   auditLogs,
   caseEvents,
   cases,
+  clusterHandoffs,
   llmProviders,
   playbooks,
   problemClusters,
@@ -43,6 +44,9 @@ export async function wipeDemoTenant(db: Database): Promise<void> {
     tx.delete(caseEvents).where(inArray(caseEvents.caseId, demoTenantCaseIds)),
     tx.delete(snapshots).where(eq(snapshots.tenantId, DEMO_TENANT_ID)),
     tx.delete(cases).where(eq(cases.tenantId, DEMO_TENANT_ID)),
+    tx.delete(clusterHandoffs).where(
+      eq(clusterHandoffs.tenantId, DEMO_TENANT_ID),
+    ),
     tx.delete(problemClusters).where(
       eq(problemClusters.tenantId, DEMO_TENANT_ID),
     ),

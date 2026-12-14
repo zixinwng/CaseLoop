@@ -6,7 +6,7 @@ import { useTheme } from "../ui/theme/vue";
 import ThemeToggle from "../ui/theme/ThemeToggle.vue";
 import { ApiError } from "../api/client";
 import { useAuthStore } from "../stores/auth";
-import UiButton from "../ui/UiButton.vue";
+import AppButton from "../ui/AppButton.vue";
 import UiCard from "../ui/UiCard.vue";
 import UiInput from "../ui/UiInput.vue";
 
@@ -102,13 +102,13 @@ async function submit() {
         <p v-if="errorKey" class="auth-error" role="alert">
           {{ t(errorKey) }}
         </p>
-        <UiButton type="submit" :disabled="!canSubmit">
+        <AppButton type="submit" :disabled="!canSubmit">
           {{
             submitting
               ? t("page.setup.submitting")
               : t("page.setup.submit")
           }}
-        </UiButton>
+        </AppButton>
       </form>
       <p class="auth-footer">
         {{ t("page.setup.haveAccount") }}

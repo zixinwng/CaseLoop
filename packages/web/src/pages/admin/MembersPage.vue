@@ -5,9 +5,9 @@ import { ApiError, api } from "../../api/client";
 import { useAuthStore } from "../../stores/auth";
 import { useDemoStore } from "../../stores/demo";
 import UiBadge from "../../ui/UiBadge.vue";
-import UiButton from "../../ui/UiButton.vue";
+import AppButton from "../../ui/AppButton.vue";
 import UiInput from "../../ui/UiInput.vue";
-import UiTable from "../../ui/UiTable.vue";
+import DataTable from "../../ui/DataTable.vue";
 
 type MemberRole = "tenant_admin" | "member" | "viewer";
 type MemberStatus = "active" | "disabled";
@@ -280,12 +280,12 @@ onMounted(loadMembers);
         <p class="admin-page__subtitle">{{ t("page.members.subtitle") }}</p>
       </div>
       <div class="admin-page__actions">
-        <UiButton variant="secondary" :disabled="loading" @click="loadMembers">
+        <AppButton variant="secondary" :disabled="loading" @click="loadMembers">
           {{ t("page.members.reload") }}
-        </UiButton>
-        <UiButton v-if="!demo.demo" @click="openInvite">
+        </AppButton>
+        <AppButton v-if="!demo.demo" @click="openInvite">
           {{ t("page.members.invite") }}
-        </UiButton>
+        </AppButton>
       </div>
     </header>
 
@@ -293,7 +293,7 @@ onMounted(loadMembers);
       {{ t(errorKey) }}
     </p>
 
-    <UiTable
+    <DataTable
       :columns="columns"
       :rows="members"
       :empty-text="
@@ -315,23 +315,23 @@ onMounted(loadMembers);
       </template>
       <template #cell-actions="{ row }">
         <div class="row-actions">
-          <UiButton
+          <AppButton
             v-if="!demo.demo"
             variant="secondary"
             :disabled="busyId === row.id"
             @click="openRename(row)"
           >
             {{ t("page.members.rename") }}
-          </UiButton>
-          <UiButton
+          </AppButton>
+          <AppButton
             v-if="!demo.demo"
             variant="secondary"
             :disabled="busyId === row.id"
             @click="resetPassword(row)"
           >
             {{ t("page.members.resetPassword") }}
-          </UiButton>
-          <UiButton
+          </AppButton>
+          <AppButton
             v-if="!demo.demo"
             variant="danger"
             :disabled="
@@ -342,10 +342,10 @@ onMounted(loadMembers);
             @click="disableMember(row)"
           >
             {{ t("page.members.disable") }}
-          </UiButton>
+          </AppButton>
         </div>
       </template>
-    </UiTable>
+    </DataTable>
 
     <Teleport to="body">
       <div
@@ -361,9 +361,9 @@ onMounted(loadMembers);
         >
           <header class="modal__header">
             <h2>{{ t("page.members.inviteTitle") }}</h2>
-            <UiButton variant="ghost" @click="closeInvite">
+            <AppButton variant="ghost" @click="closeInvite">
               {{ t("page.members.close") }}
-            </UiButton>
+            </AppButton>
           </header>
           <p class="modal__subtitle">{{ t("page.members.inviteSubtitle") }}</p>
 
@@ -398,7 +398,7 @@ onMounted(loadMembers);
                 role="group"
                 :aria-label="t('page.members.form.role')"
               >
-                <UiButton
+                <AppButton
                   v-for="option in inviteRoles"
                   :key="option"
                   :variant="
@@ -409,7 +409,7 @@ onMounted(loadMembers);
                   @click="inviteForm.role = option"
                 >
                   {{ t(`layout.roles.${option}`) }}
-                </UiButton>
+                </AppButton>
               </div>
             </div>
 
@@ -418,14 +418,14 @@ onMounted(loadMembers);
             </p>
 
             <footer class="modal__footer">
-              <UiButton
+              <AppButton
                 variant="secondary"
                 :disabled="inviteSubmitting"
                 @click="closeInvite"
               >
                 {{ t("page.members.cancel") }}
-              </UiButton>
-              <UiButton
+              </AppButton>
+              <AppButton
                 type="submit"
                 :disabled="
                   inviteSubmitting ||
@@ -438,7 +438,7 @@ onMounted(loadMembers);
                     ? t("page.members.inviting")
                     : t("page.members.submitInvite")
                 }}
-              </UiButton>
+              </AppButton>
             </footer>
           </form>
         </div>
@@ -457,9 +457,9 @@ onMounted(loadMembers);
         >
           <header class="modal__header">
             <h2>{{ t("page.members.renameTitle") }}</h2>
-            <UiButton variant="ghost" @click="closeRename">
+            <AppButton variant="ghost" @click="closeRename">
               {{ t("page.members.close") }}
-            </UiButton>
+            </AppButton>
           </header>
           <p class="modal__subtitle">
             {{ t("page.members.renameSubtitle") }}
@@ -480,14 +480,14 @@ onMounted(loadMembers);
               {{ t(renameErrorKey) }}
             </p>
             <footer class="modal__footer">
-              <UiButton
+              <AppButton
                 variant="secondary"
                 :disabled="renameSubmitting"
                 @click="closeRename"
               >
                 {{ t("page.members.cancel") }}
-              </UiButton>
-              <UiButton
+              </AppButton>
+              <AppButton
                 type="submit"
                 :disabled="renameSubmitting || renameName.trim() === ''"
               >
@@ -496,7 +496,7 @@ onMounted(loadMembers);
                     ? t("page.members.renaming")
                     : t("page.members.submitRename")
                 }}
-              </UiButton>
+              </AppButton>
             </footer>
           </form>
         </div>
@@ -518,16 +518,16 @@ onMounted(loadMembers);
           </p>
           <div class="secret-value">
             <code>{{ secret.value }}</code>
-            <UiButton variant="secondary" @click="copySecret">
+            <AppButton variant="secondary" @click="copySecret">
               {{
                 copied ? t("page.members.copied") : t("page.members.copy")
               }}
-            </UiButton>
+            </AppButton>
           </div>
           <footer class="modal__footer">
-            <UiButton @click="closeSecret">
+            <AppButton @click="closeSecret">
               {{ t("page.members.close") }}
-            </UiButton>
+            </AppButton>
           </footer>
         </div>
       </div>

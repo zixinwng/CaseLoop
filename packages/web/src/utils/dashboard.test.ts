@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  attentionTiles,
   countRows,
   governanceTiles,
   pendingVerificationRows,
@@ -34,6 +35,9 @@ function summary(overrides: Partial<GovernanceSummary> = {}): GovernanceSummary 
       csv_import: 8,
     },
     pending_verification: 4,
+    pending_attribution_clusters: 7,
+    merge_suggestion_clusters: 2,
+    handoff_sent_clusters: 3,
     ...overrides,
   };
 }
@@ -95,6 +99,31 @@ describe("pendingVerificationRows", () => {
     expect(pendingVerificationRows(summary())).toEqual([
       { key: "fixing", count: 3 },
       { key: "verified", count: 1 },
+    ]);
+  });
+});
+
+describe("attentionTiles", () => {
+  it("maps the three AI attention queues to cluster filters", () => {
+    expect(attentionTiles(summary())).toEqual([
+      {
+        key: "pendingAttribution",
+        labelKey: "page.dashboard.attention.pendingAttribution",
+        attention: "pending_attribution",
+        value: 7,
+      },
+      {
+        key: "mergeSuggestion",
+        labelKey: "page.dashboard.attention.mergeSuggestion",
+        attention: "merge_suggestion",
+        value: 2,
+      },
+      {
+        key: "handoffSent",
+        labelKey: "page.dashboard.attention.handoffSent",
+        attention: "handoff_sent",
+        value: 3,
+      },
     ]);
   });
 });

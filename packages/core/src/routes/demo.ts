@@ -65,6 +65,42 @@ demoRoutes.post("/llm/v1/chat/completions", async (c) => {
   });
 });
 
+// Local RulePilot receiver mock: the seeded demo link points here so the
+// handoff flow works offline. Only available in demo mode.
+demoRoutes.post("/rulepilot/v1/webhooks/caseloop", async (c) => {
+  if (!isDemoMode(services(c).config)) {
+    return c.json({ error: "not_found" }, 404);
+  }
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "invalid_params" }, 400);
+  }
+  const payload =
+    body !== null && typeof body === "object" && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : {};
+  if (payload.event !== "cluster.handoff") {
+    return c.json({ error: "invalid_params" }, 400);
+  }
+  const clusterId =
+    typeof payload.cluster_id === "string" ? payload.cluster_id : null;
+  if (clusterId === null) {
+    return c.json({ error: "invalid_params" }, 400);
+  }
+  c.header("Cache-Control", "no-store");
+  return c.json(
+    {
+      ok: true,
+      cluster_id: clusterId,
+      draft_task_id: `demo-draft-${clusterId}`,
+      workbench_url: "/demo/rulepilot",
+    },
+    202,
+  );
+});
+
 // Manual reseed for the demo instance. Guarded by a bearer secret (not by
 // session) so it can be triggered from ops tooling right after deploy.
 demoRoutes.post("/reset", async (c) => {

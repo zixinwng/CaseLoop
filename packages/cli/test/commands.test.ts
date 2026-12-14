@@ -270,6 +270,13 @@ describe("run", () => {
         harness.deps,
       ),
     ).toBe(0);
+    expect(await run(["cluster", "attribute", "clu_1"], harness.deps)).toBe(0);
+    expect(
+      await run(
+        ["cluster", "push", "clu_1", "--idempotency-key", "idem-1"],
+        harness.deps,
+      ),
+    ).toBe(0);
 
     expect(client.request).toHaveBeenNthCalledWith(1, "cluster.list", {
       status: "open,attributed",
@@ -289,6 +296,13 @@ describe("run", () => {
     expect(client.request).toHaveBeenNthCalledWith(4, "cluster.split", {
       cluster_id: "clu_1",
       case_ids: ["cas_1", "cas_2"],
+    });
+    expect(client.request).toHaveBeenNthCalledWith(5, "cluster.runAttribution", {
+      cluster_id: "clu_1",
+    });
+    expect(client.request).toHaveBeenNthCalledWith(6, "cluster.pushToRulePilot", {
+      cluster_id: "clu_1",
+      idempotency_key: "idem-1",
     });
   });
 

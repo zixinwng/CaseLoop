@@ -121,15 +121,29 @@ describe("case actions", () => {
       actorId: "user-1",
     });
 
-    // A closed case is not a dedupe target: a fresh case is created.
+    // A closed case is reopened as a recurrence instead of duplicated.
     await db
       .update(cases)
       .set({ status: "closed", updatedAt: new Date() })
       .where(eq(cases.id, first.id));
     const third = await createCase(actor, { query: "refund policy" });
-    expect(third.id).not.toBe(first.id);
-    expect(third.deduped).toBeUndefined();
-    expect(await db.select().from(cases)).toHaveLength(2);
+    expect(third.id).toBe(first.id);
+    expect(third.deduped).toBe(true);
+    expect(third.status).toBe("reopened");
+    expect(third.recurrenceCount).toBe(1);
+    expect(await db.select().from(cases)).toHaveLength(1);
+    const reopenedEvents = await db
+      .select()
+      .from(caseEvents)
+      .where(eq(caseEvents.caseId, first.id));
+    expect(
+      reopenedEvents.some(
+        (event) =>
+          event.kind === "transition" &&
+          event.fromStatus === "closed" &&
+          event.toStatus === "reopened",
+      ),
+    ).toBe(true);
   });
 
   it("transition validates map: new→closed is 409 invalid_transition", async () => {

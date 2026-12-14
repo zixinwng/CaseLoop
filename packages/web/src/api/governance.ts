@@ -22,7 +22,26 @@ export interface ClusterRepresentativeQuery {
   symptom_tags: string[];
 }
 
+export interface SuggestedClusterSummary {
+  cluster_id: string;
+  title: string;
+  status: ClusterStatus;
+  affected_pv: number;
+  case_count: number;
+}
+
+export interface ClusterHandoffSummary {
+  handoff_id: string;
+  status: "sent" | "failed";
+  workbench_url: string | null;
+  created_at: string;
+}
+
 export interface ClusterDto extends ClusterLike {
+  recommendation: string | null;
+  suggested_merge_cluster_ids: string[];
+  suggested_merge_clusters: SuggestedClusterSummary[];
+  last_handoff: ClusterHandoffSummary | null;
   representative_queries: ClusterRepresentativeQuery[];
   created_at: string;
   updated_at: string;
@@ -45,6 +64,11 @@ export interface ClusterListResponse {
   next_cursor: string | null;
 }
 
+export type ClusterAttention =
+  | "pending_attribution"
+  | "merge_suggestion"
+  | "handoff_sent";
+
 export interface ClusterListParams {
   status?: readonly string[];
   rootCauseCategory?: RootCauseCategory;
@@ -52,6 +76,7 @@ export interface ClusterListParams {
   source?: CaseSource;
   assigneeId?: string;
   q?: string;
+  attention?: ClusterAttention;
   limit?: number;
   cursor?: string;
 }
@@ -64,7 +89,22 @@ export interface ClusterUpdateInput {
   root_cause_category?: RootCauseCategory | null;
   root_cause_summary?: string | null;
   confidence?: number | null;
+  recommendation?: string | null;
+  suggested_merge_cluster_ids?: string[] | null;
   status?: ClusterStatus;
+}
+
+export interface ClusterRunAttributionOutput {
+  enqueued: boolean;
+}
+
+export interface ClusterPushOutput {
+  handoff_id: string;
+  cluster_id: string;
+  status: "sent";
+  upstream_status: number;
+  workbench_url: string | null;
+  idempotency_key: string;
 }
 
 export interface ClusterMergeInput {
@@ -139,6 +179,7 @@ export function buildClusterListQuery(params: ClusterListParams): string {
     source: params.source,
     assignee_id: params.assigneeId?.trim(),
     q: params.q?.trim(),
+    attention: params.attention,
     limit: params.limit,
     cursor: params.cursor,
   });
@@ -193,6 +234,30 @@ export function reclusterCluster(
   return api<ClusterReclusterOutput>(clusterPath(clusterId, "/recluster"), {
     method: "POST",
     body: JSON.stringify({}),
+  });
+}
+
+export function runClusterAttribution(
+  clusterId: string,
+): Promise<ClusterRunAttributionOutput> {
+  return api<ClusterRunAttributionOutput>(
+    clusterPath(clusterId, "/attribution"),
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+export function pushClusterToRulePilot(
+  clusterId: string,
+  idempotencyKey?: string,
+): Promise<ClusterPushOutput> {
+  return api<ClusterPushOutput>(clusterPath(clusterId, "/push"), {
+    method: "POST",
+    body: JSON.stringify({}),
+    headers: {
+      ...(idempotencyKey === undefined
+        ? {}
+        : { "Idempotency-Key": idempotencyKey }),
+    },
   });
 }
 

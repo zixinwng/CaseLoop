@@ -26,6 +26,7 @@ export interface CommandOptions {
   assignee?: string;
   q?: string;
   target?: string;
+  "idempotency-key"?: string;
   "max-score"?: string;
   "round-id"?: string;
   "project-id"?: string;
@@ -69,6 +70,7 @@ const OPTIONS = {
   assignee: { type: "string" },
   q: { type: "string" },
   target: { type: "string" },
+  "idempotency-key": { type: "string" },
   "max-score": { type: "string" },
   "round-id": { type: "string" },
   "project-id": { type: "string" },
@@ -114,6 +116,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
         assignee: values.assignee,
         q: values.q,
         target: values.target,
+        "idempotency-key": values["idempotency-key"],
         "max-score": values["max-score"],
         "round-id": values["round-id"],
         "project-id": values["project-id"],

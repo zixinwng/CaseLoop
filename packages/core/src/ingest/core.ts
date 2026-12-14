@@ -23,6 +23,7 @@ import {
   recordDelivery,
   type DeliveryProvider,
 } from "./deliveries";
+import { reopenClosedCaseForHash } from "./reopen";
 
 /**
  * Multi-source Badcase ingest: validation limits, L1 deterministic merge and
@@ -134,6 +135,8 @@ export interface IngestBatchResult {
   cluster_ids: string[];
   batch_id: string;
   duplicate?: boolean;
+  /** Optional additive field: closed cases reopened as recurrences. */
+  reopened?: number;
 }
 
 export interface IngestDeps {
@@ -413,6 +416,7 @@ export async function ingestBadcases(
 
   let ingested = 0;
   let deduplicated = 0;
+  let reopened = 0;
   let skipped = 0;
   const clusterIds = new Set<string>();
   const now = new Date();
@@ -467,11 +471,10 @@ export async function ingestBadcases(
         SELECT 1 FROM cases
         WHERE tenant_id = ${tenantId}
           AND query_hash = ${group.queryHash}
-          AND status <> 'closed'
       )
     `);
 
-    let resolvedCaseId: string;
+    let resolvedCaseId: string = caseId;
     let targetSignalType: CaseSignalType =
       group.signalType ?? "low_relevance";
 
@@ -487,11 +490,71 @@ export async function ingestBadcases(
         createdAt: now,
       });
     } else {
-      const existing = await findOpenCaseByHash(
+      let existing = await findOpenCaseByHash(
         db,
         tenantId,
         group.queryHash,
       );
+      let didReopen = false;
+
+      if (existing === undefined) {
+        const reopenedCase = await reopenClosedCaseForHash(db, tenantId, {
+          queryHash: group.queryHash,
+          query: group.query,
+          source: group.source,
+          ...(group.signalType === undefined
+            ? {}
+            : { signalType: group.signalType }),
+          severity: group.severity,
+          affectedPv: group.affectedPv,
+          ...(group.title === undefined ? {} : { title: group.title }),
+          ...(group.description === undefined
+            ? {}
+            : { description: group.description }),
+          tags: group.tags,
+          reasons: group.reasons,
+          ...(group.experimentId === undefined
+            ? {}
+            : { experimentId: group.experimentId }),
+          ...(group.variantKey === undefined
+            ? {}
+            : { variantKey: group.variantKey }),
+          ...(group.roundId === undefined ? {} : { roundId: group.roundId }),
+          ...(group.rulesetVersion === undefined
+            ? {}
+            : { rulesetVersion: group.rulesetVersion }),
+          ...(group.traceId === undefined ? {} : { traceId: group.traceId }),
+          ...(group.metadata === undefined
+            ? {}
+            : { metadata: group.metadata }),
+        });
+
+        if (reopenedCase !== null) {
+          didReopen = true;
+          reopened += 1;
+          deduplicated += 1;
+          resolvedCaseId = reopenedCase.caseId;
+          const [reopenedRow] = await db
+            .select()
+            .from(cases)
+            .where(eq(cases.id, reopenedCase.caseId))
+            .limit(1);
+          targetSignalType =
+            reopenedRow?.signalType ?? group.signalType ?? "low_relevance";
+          if (reopenedCase.clusterId !== null) {
+            clusterIds.add(reopenedCase.clusterId);
+          }
+        } else {
+          // A concurrent reopen may have won; merge into the now-open case.
+          existing = await findOpenCaseByHash(
+            db,
+            tenantId,
+            group.queryHash,
+          );
+        }
+      }
+
+      if (!didReopen) {
       if (existing === undefined) {
         // A concurrent close between the insert and the read: retry once with
         // a direct insert (the next observation will merge normally).
@@ -583,6 +646,7 @@ export async function ingestBadcases(
           }),
         ]);
         if (existing.clusterId != null) clusterIds.add(existing.clusterId);
+      }
       }
     }
 
@@ -682,5 +746,6 @@ export async function ingestBadcases(
     cluster_ids: [...clusterIds],
     batch_id: batchId,
     ...(duplicate ? { duplicate: true } : {}),
+    ...(reopened > 0 ? { reopened } : {}),
   };
 }

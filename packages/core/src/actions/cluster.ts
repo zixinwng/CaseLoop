@@ -1,4 +1,16 @@
-import { and, asc, desc, eq, gt, inArray, lt, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  lt,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/database";
 import {
@@ -14,12 +26,23 @@ import {
   splitCluster,
 } from "../cluster/operations";
 import {
+  lastHandoffsFor,
   representativeQueriesFor,
   serializeCluster,
   serializeClusterDetail,
   type ClusterDetailDto,
   type ClusterDto,
 } from "../cluster/read";
+import {
+  MAX_SUGGESTED_CLUSTERS,
+  parseSuggestedIds,
+  removeSuggestionReferences,
+  resolveSuggestionsFor,
+  serializeSuggestedIds,
+} from "../cluster/suggestions";
+import { maybeEnqueueClusterAttribution } from "../cluster/attribution";
+import { pushClusterToRulePilot } from "../cluster/handoff";
+import { writeAuditLog } from "../audit/log";
 import {
   assertClusterTransition,
   InvalidClusterTransition,
@@ -59,6 +82,14 @@ export const clusterWritePermission: Permission = {
 
 const clusterIdSchema = z.string().trim().min(1).max(200);
 
+export const CLUSTER_ATTENTION_FILTERS = [
+  "pending_attribution",
+  "merge_suggestion",
+  "handoff_sent",
+] as const;
+
+export type ClusterAttentionFilter = (typeof CLUSTER_ATTENTION_FILTERS)[number];
+
 const listInput = z.object({
   status: z.string().trim().min(1).max(200).optional(),
   root_cause_category: z.enum(CLUSTER_ROOT_CAUSE_CATEGORIES).optional(),
@@ -66,6 +97,7 @@ const listInput = z.object({
   source: z.enum(CASE_SOURCES).optional(),
   assignee_id: z.string().trim().min(1).max(200).optional(),
   q: z.string().trim().min(1).max(200).optional(),
+  attention: z.string().trim().min(1).max(200).optional(),
   sort: z.string().trim().optional(),
   limit: z.number().int().min(1).max(100).default(20),
   cursor: z.string().optional(),
@@ -85,6 +117,12 @@ const updateInput = z.object({
     .optional(),
   root_cause_summary: z.string().trim().min(1).max(2_000).nullable().optional(),
   confidence: z.number().int().min(0).max(100).nullable().optional(),
+  recommendation: z.string().trim().min(1).max(2_000).nullable().optional(),
+  suggested_merge_cluster_ids: z
+    .array(clusterIdSchema)
+    .max(MAX_SUGGESTED_CLUSTERS)
+    .nullable()
+    .optional(),
   status: z.enum(CLUSTER_STATUSES).optional(),
 });
 
@@ -162,6 +200,75 @@ function cursorCondition(cursor: string): SQL {
   ) as SQL;
 }
 
+function parseAttentionList(
+  raw: string | undefined,
+): ClusterAttentionFilter[] | undefined {
+  if (raw === undefined) return undefined;
+  const values = raw
+    .split(",")
+    .map((value) => value.trim())
+    .filter((value) => value !== "");
+  const allowed = new Set<string>(CLUSTER_ATTENTION_FILTERS);
+  if (values.length === 0 || values.some((value) => !allowed.has(value))) {
+    throw new ActionError(422, "invalid_params");
+  }
+  return values as ClusterAttentionFilter[];
+}
+
+function attentionCondition(
+  tenantId: string,
+  attention: ClusterAttentionFilter,
+): SQL {
+  if (attention === "pending_attribution") {
+    return and(
+      eq(problemClusters.status, "open"),
+      sql`${problemClusters.rootCauseCategory} IS NOT NULL`,
+    ) as SQL;
+  }
+  if (attention === "merge_suggestion") {
+    // Coarse SQL filter; stale ids are dropped by the read model.
+    return and(
+      ne(problemClusters.status, "closed"),
+      sql`${problemClusters.suggestedMergeClusterIdsJson} IS NOT NULL`,
+      sql`${problemClusters.suggestedMergeClusterIdsJson} <> '[]'`,
+    ) as SQL;
+  }
+  return sql`(${problemClusters.linkedRulesetVersion} IS NULL AND EXISTS (
+    SELECT 1 FROM cluster_handoffs h
+    WHERE h.tenant_id = ${tenantId}
+      AND h.cluster_id = ${problemClusters.id}
+      AND h.status = 'sent'
+  ))`;
+}
+
+async function validateSuggestions(
+  db: Database,
+  tenantId: string,
+  clusterId: string,
+  ids: readonly string[],
+): Promise<string[]> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return [];
+  if (unique.includes(clusterId)) throw new ActionError(422, "invalid_params");
+
+  const rows = await db
+    .select({ id: problemClusters.id, status: problemClusters.status })
+    .from(problemClusters)
+    .where(
+      and(
+        eq(problemClusters.tenantId, tenantId),
+        inArray(problemClusters.id, unique),
+      ),
+    );
+  const allowed = new Set(
+    rows.filter((row) => row.status !== "closed").map((row) => row.id),
+  );
+  if (unique.some((id) => !allowed.has(id))) {
+    throw new ActionError(422, "invalid_params");
+  }
+  return unique;
+}
+
 function sourceCondition(tenantId: string, source: string): SQL {
   return sql`EXISTS (
     SELECT 1 FROM cases c
@@ -211,6 +318,7 @@ export const listClustersAction = defineAction<
     }
 
     const statuses = parseStatusList(input.status);
+    const attention = parseAttentionList(input.attention);
     const conditions: SQL[] = [eq(problemClusters.tenantId, ctx.actor.tenantId)];
     if (statuses !== undefined) {
       conditions.push(inArray(problemClusters.status, statuses));
@@ -232,6 +340,9 @@ export const listClustersAction = defineAction<
     if (input.q !== undefined) {
       conditions.push(textCondition(ctx.actor.tenantId, input.q));
     }
+    for (const filter of attention ?? []) {
+      conditions.push(attentionCondition(ctx.actor.tenantId, filter));
+    }
     if (input.cursor !== undefined) {
       conditions.push(cursorCondition(input.cursor));
     }
@@ -244,16 +355,20 @@ export const listClustersAction = defineAction<
       .limit(input.limit + 1);
 
     const page = rows.slice(0, input.limit);
-    const representatives = await representativeQueriesFor(
-      ctx.db,
-      ctx.actor.tenantId,
-      page.map((row) => row.id),
-    );
+    const pageIds = page.map((row) => row.id);
+    const [representatives, suggestions, handoffs] = await Promise.all([
+      representativeQueriesFor(ctx.db, ctx.actor.tenantId, pageIds),
+      resolveSuggestionsFor(ctx.db, ctx.actor.tenantId, page),
+      lastHandoffsFor(ctx.db, ctx.actor.tenantId, pageIds),
+    ]);
     const last = page[page.length - 1];
 
     return {
       clusters: page.map((row) =>
-        serializeCluster(row, representatives.get(row.id) ?? []),
+        serializeCluster(row, representatives.get(row.id) ?? [], {
+          suggestions: suggestions.get(row.id),
+          lastHandoff: handoffs.get(row.id) ?? null,
+        }),
       ),
       next_cursor:
         rows.length > input.limit && last !== undefined
@@ -297,6 +412,11 @@ export const updateClusterAction = defineAction<
     );
     if (row === undefined) throw new ActionError(404, "not_found");
 
+    // Rejecting an AI attribution returns the cluster to `open` and clears the
+    // whole proposal (root cause, confidence, recommendation, suggestions).
+    const rejecting =
+      input.status === "open" && row.status !== "open" && row.status !== "closed";
+
     const changes: Record<string, unknown> = {};
     if (input.title !== undefined) changes.title = input.title;
     if (input.assignee_id !== undefined) {
@@ -322,6 +442,28 @@ export const updateClusterAction = defineAction<
       changes.rootCauseSummary = input.root_cause_summary;
     }
     if (input.confidence !== undefined) changes.confidence = input.confidence;
+    if (input.recommendation !== undefined) {
+      changes.recommendation = input.recommendation;
+    }
+    if (input.suggested_merge_cluster_ids !== undefined) {
+      const ids =
+        input.suggested_merge_cluster_ids === null
+          ? []
+          : await validateSuggestions(
+              ctx.db,
+              ctx.actor.tenantId,
+              row.id,
+              input.suggested_merge_cluster_ids,
+            );
+      changes.suggestedMergeClusterIdsJson = serializeSuggestedIds(ids);
+    }
+    if (rejecting) {
+      changes.rootCauseCategory = null;
+      changes.rootCauseSummary = null;
+      changes.confidence = null;
+      changes.recommendation = null;
+      changes.suggestedMergeClusterIdsJson = null;
+    }
     if (input.status !== undefined && input.status !== row.status) {
       try {
         assertClusterTransition(row.status, input.status);
@@ -342,6 +484,31 @@ export const updateClusterAction = defineAction<
       .update(problemClusters)
       .set({ ...changes, updatedAt: new Date() })
       .where(eq(problemClusters.id, row.id));
+
+    if (input.status === "closed" && row.status !== "closed") {
+      await removeSuggestionReferences(ctx.db, ctx.actor.tenantId, [row.id]);
+    }
+
+    if (rejecting) {
+      await writeAuditLog(ctx.db, {
+        tenantId: ctx.actor.tenantId,
+        userId: ctx.actor.userId,
+        action: "cluster.attribution_rejected",
+        entity: "cluster",
+        entityId: row.id,
+        detail: {
+          previous: {
+            rootCauseCategory: row.rootCauseCategory,
+            rootCauseSummary: row.rootCauseSummary,
+            confidence: row.confidence,
+            recommendation: row.recommendation,
+            suggestedMergeClusterIds: parseSuggestedIds(
+              row.suggestedMergeClusterIdsJson,
+            ),
+          },
+        },
+      });
+    }
 
     return detailFor(ctx.db, ctx.actor.tenantId, row.id);
   },
@@ -418,6 +585,83 @@ export const splitClusterAction = defineAction<
       moved_cases: result.movedCases,
     };
   },
+});
+
+const runAttributionInput = z.object({ cluster_id: clusterIdSchema });
+
+export interface ClusterRunAttributionOutput {
+  enqueued: boolean;
+}
+
+/**
+ * Force one L3 pass regardless of the automatic threshold. A closed cluster
+ * is rejected; a missing queue degrades to `{ enqueued: false }` without
+ * mutating the cluster.
+ */
+export const runClusterAttributionAction = defineAction<
+  z.infer<typeof runAttributionInput>,
+  ClusterRunAttributionOutput
+>({
+  name: "cluster.runAttribution",
+  description:
+    "Force one cluster-level AI root-cause attribution pass for a cluster.",
+  input: runAttributionInput,
+  permission: clusterWritePermission,
+  trustDefault: "auto",
+  audit: { entity: "cluster", entityId: (_out, input) => input.cluster_id },
+  handler: async (ctx, input) => {
+    const row = await findCluster(ctx.db, ctx.actor.tenantId, input.cluster_id);
+    if (row === undefined) throw new ActionError(404, "not_found");
+    if (row.status === "closed") {
+      throw new ActionError(409, "invalid_transition");
+    }
+    const enqueued = await maybeEnqueueClusterAttribution(
+      ctx.services,
+      ctx.actor.tenantId,
+      row.id,
+      row.caseCount,
+      row.status,
+      { force: true },
+    );
+    return { enqueued };
+  },
+});
+
+const pushInput = z.object({
+  cluster_id: clusterIdSchema,
+  idempotency_key: z.string().trim().min(1).max(128).optional(),
+});
+
+export const pushClusterAction = defineAction<
+  z.infer<typeof pushInput>,
+  import("../cluster/handoff").ClusterHandoffOutput
+>({
+  name: "cluster.pushToRulePilot",
+  description:
+    "Send a signed cluster context and AI recommendation to RulePilot.",
+  input: pushInput,
+  permission: clusterWritePermission,
+  trustDefault: "auto",
+  audit: {
+    entity: "cluster",
+    entityId: (out) => out.cluster_id,
+  },
+  handler: (ctx, input) =>
+    pushClusterToRulePilot(
+      {
+        db: ctx.db,
+        services: ctx.services,
+        fetchFn: ctx.fetchFn,
+      },
+      ctx.actor.tenantId,
+      input.cluster_id,
+      {
+        requestedBy: ctx.actor.userId,
+        ...(input.idempotency_key === undefined
+          ? {}
+          : { idempotencyKey: input.idempotency_key }),
+      },
+    ),
 });
 
 export const reclusterAction = defineAction<

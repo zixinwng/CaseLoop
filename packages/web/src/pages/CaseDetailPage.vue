@@ -6,7 +6,7 @@ import { apiAction } from "../api/actions";
 import { ApiError, api } from "../api/client";
 import { useAuthStore } from "../stores/auth";
 import UiBadge from "../ui/UiBadge.vue";
-import UiButton from "../ui/UiButton.vue";
+import AppButton from "../ui/AppButton.vue";
 import UiCard from "../ui/UiCard.vue";
 import UiInput from "../ui/UiInput.vue";
 import { hasEnrichmentSkip, isTransitionAllowed } from "../utils/cases";
@@ -51,9 +51,25 @@ interface AttributionDto {
   category: string;
   hypothesis: string;
   confidence: number | null;
+  evidence?: unknown;
   status: "proposed" | "confirmed" | "rejected";
   proposedBy: "human" | "agent";
   createdAt: string;
+}
+
+interface SnapshotDiff {
+  added: string[];
+  removed: string[];
+  rankChanged: { item_id: string; from: number; to: number }[];
+  total: { before: number; after: number };
+}
+
+interface SnapshotRow {
+  id: string;
+  connectorId: string;
+  createdAt: string;
+  trigger: "enrichment" | "manual" | "ingest";
+  diffSummary: SnapshotDiff | null;
 }
 
 interface CaseDetail {
@@ -92,6 +108,11 @@ const loading = ref(false);
 const errorKey = ref<string | null>(null);
 const busy = ref<string | null>(null);
 const noticeKey = ref<string | null>(null);
+const attributionHistory = ref<AttributionDto[]>([]);
+const snapshots = ref<SnapshotRow[]>([]);
+const historyLoading = ref(false);
+const snapshotLoading = ref(false);
+const noConnector = ref(false);
 
 const caseId = computed(() => String(route.params.id ?? ""));
 const viewerOnly = computed(() => isReadOnly(auth.role));
@@ -183,6 +204,7 @@ async function load(): Promise<void> {
     canMutate.value = true;
     assigneeInput.value = caseData.value.assigneeId ?? "";
     clusterInput.value = caseData.value.clusterId ?? "";
+    await Promise.all([loadAttributionHistory(), loadSnapshots()]);
   } catch (error) {
     if (error instanceof ApiError && error.code === "forbidden") {
       errorKey.value = "page.caseDetail.errors.forbidden";
@@ -194,6 +216,131 @@ async function load(): Promise<void> {
     }
   } finally {
     loading.value = false;
+  }
+}
+
+function evidenceRefs(attribution: AttributionDto): string[] {
+  const evidence = attribution.evidence;
+  if (evidence !== null && typeof evidence === "object") {
+    const refs = (evidence as { refs?: unknown }).refs;
+    if (Array.isArray(refs)) {
+      return refs.filter((ref): ref is string => typeof ref === "string");
+    }
+  }
+  return [];
+}
+
+const historyComparison = computed(() => {
+  const [latest, previous] = attributionHistory.value;
+  if (latest === undefined) return null;
+  if (previous === undefined) {
+    return { latest, previous: null, changed: [] as string[] };
+  }
+  const changed: string[] = [];
+  if (latest.category !== previous.category) changed.push("category");
+  if (latest.confidence !== previous.confidence) changed.push("confidence");
+  if (latest.hypothesis !== previous.hypothesis) changed.push("hypothesis");
+  if (
+    evidenceRefs(latest).join("|") !== evidenceRefs(previous).join("|")
+  ) {
+    changed.push("evidence");
+  }
+  return { latest, previous, changed };
+});
+
+const snapshotComparison = computed(() => {
+  const [latest, previous] = snapshots.value;
+  if (latest === undefined) return null;
+  if (previous === undefined) {
+    return { latest, previous: null, diff: latest.diffSummary };
+  }
+  return { latest, previous, diff: latest.diffSummary };
+});
+
+async function loadAttributionHistory(): Promise<void> {
+  historyLoading.value = true;
+  try {
+    attributionHistory.value = await apiAction<AttributionDto[]>(
+      "attribution.list",
+      { caseId: caseId.value },
+    );
+  } catch {
+    attributionHistory.value = [];
+  } finally {
+    historyLoading.value = false;
+  }
+}
+
+async function loadSnapshots(): Promise<void> {
+  snapshotLoading.value = true;
+  noConnector.value = false;
+  try {
+    const result = await apiAction<{ rows: SnapshotRow[] }>("snapshot.list", {
+      caseId: caseId.value,
+    });
+    snapshots.value = result.rows;
+  } catch (error) {
+    snapshots.value = [];
+    noConnector.value =
+      error instanceof ApiError && error.code === "not_found";
+  } finally {
+    snapshotLoading.value = false;
+  }
+}
+
+async function runAiAttribution(): Promise<void> {
+  if (caseData.value === null || busy.value !== null) return;
+  if (caseData.value.status !== "triaged") return;
+  busy.value = "attribution-run";
+  noticeKey.value = null;
+  try {
+    const result = await apiAction<{ enqueued: boolean }>("attribution.run", {
+      caseId: caseId.value,
+    });
+    noticeKey.value = result.enqueued
+      ? "page.caseDetail.notices.attributionRunEnqueued"
+      : "page.caseDetail.notices.attributionRunNotEnqueued";
+  } catch (error) {
+    errorKey.value = errorKeyFor(error);
+  } finally {
+    busy.value = null;
+  }
+}
+
+async function confirmAttribution(): Promise<void> {
+  if (caseData.value === null || busy.value !== null) return;
+  busy.value = "attribution";
+  try {
+    await apiAction("attribution.confirm", { caseId: caseId.value });
+    noticeKey.value = "page.caseDetail.notices.attributionConfirmed";
+    await load();
+    await loadAttributionHistory();
+  } catch (error) {
+    errorKey.value = errorKeyFor(error);
+  } finally {
+    busy.value = null;
+  }
+}
+
+async function rejectAttribution(): Promise<void> {
+  if (caseData.value === null || busy.value !== null) return;
+  const reason =
+    window.prompt(t("page.caseDetail.attribution.rejectReasonPlaceholder")) ??
+    "";
+  if (reason.trim() === "") return;
+  busy.value = "attribution";
+  try {
+    await apiAction("attribution.reject", {
+      caseId: caseId.value,
+      reason: reason.trim(),
+    });
+    noticeKey.value = "page.caseDetail.notices.attributionRejected";
+    await load();
+    await loadAttributionHistory();
+  } catch (error) {
+    errorKey.value = errorKeyFor(error);
+  } finally {
+    busy.value = null;
   }
 }
 
@@ -396,14 +543,14 @@ onMounted(load);
                 :placeholder="t('page.caseDetail.assignee.placeholder')"
                 :disabled="readOnly || busy !== null"
               />
-              <UiButton
+              <AppButton
                 v-if="!readOnly"
                 variant="secondary"
                 :disabled="busy !== null"
                 @click="saveAssignee"
               >
                 {{ t("page.caseDetail.save") }}
-              </UiButton>
+              </AppButton>
             </div>
           </div>
           <div class="field">
@@ -415,14 +562,14 @@ onMounted(load);
                 :placeholder="t('page.caseDetail.cluster.placeholder')"
                 :disabled="readOnly || busy !== null"
               />
-              <UiButton
+              <AppButton
                 v-if="!readOnly"
                 variant="secondary"
                 :disabled="busy !== null"
                 @click="saveCluster"
               >
                 {{ t("page.caseDetail.save") }}
-              </UiButton>
+              </AppButton>
             </div>
           </div>
           <p v-if="caseData.clusterId" class="case-detail__hint">
@@ -436,15 +583,15 @@ onMounted(load);
           <p v-else class="case-detail__hint">
             {{ t("page.caseDetail.cluster.unassigned") }}
           </p>
-          <UiButton v-if="!readOnly" variant="secondary" @click="openLinkage">
+          <AppButton v-if="!readOnly" variant="secondary" @click="openLinkage">
             {{ t("page.caseDetail.linkage.bind") }}
-          </UiButton>
+          </AppButton>
         </UiCard>
 
         <UiCard :title="t('page.caseDetail.sections.transitions')">
           <p class="case-detail__hint">{{ t("page.caseDetail.transitions.hint") }}</p>
           <div v-if="transitions.length > 0" class="case-detail__actions">
-            <UiButton
+            <AppButton
               v-for="to in transitions"
               :key="to"
               :disabled="readOnly || busy !== null"
@@ -457,7 +604,7 @@ onMounted(load);
                       status: t(`case.status.${to}`),
                     })
               }}
-            </UiButton>
+            </AppButton>
           </div>
           <p v-else class="case-detail__hint">
             {{ t("page.caseDetail.transitions.empty") }}
@@ -492,7 +639,106 @@ onMounted(load);
               <strong>{{ caseData.pendingAttribution.category }}</strong>
               {{ caseData.pendingAttribution.hypothesis }}
             </p>
+            <div v-if="!readOnly" class="case-detail__actions">
+              <AppButton
+                :disabled="busy !== null"
+                @click="confirmAttribution"
+              >
+                {{ t("page.caseDetail.attribution.confirm") }}
+              </AppButton>
+              <AppButton
+                variant="danger"
+                :disabled="busy !== null"
+                @click="rejectAttribution"
+              >
+                {{ t("page.caseDetail.attribution.reject") }}
+              </AppButton>
+            </div>
           </template>
+
+          <div v-if="!readOnly" class="ai-run">
+            <AppButton
+              :disabled="caseData.status !== 'triaged' || busy !== null"
+              :title="
+                caseData.status !== 'triaged'
+                  ? t('page.caseDetail.attribution.runNeedsTriaged')
+                  : undefined
+              "
+              @click="runAiAttribution"
+            >
+              {{
+                busy === "attribution-run"
+                  ? t("page.caseDetail.attribution.running")
+                  : t("page.caseDetail.attribution.run")
+              }}
+            </AppButton>
+            <p v-if="caseData.status !== 'triaged'" class="case-detail__hint">
+              {{ t("page.caseDetail.attribution.runNeedsTriaged") }}
+            </p>
+          </div>
+
+          <section class="compare">
+            <h3>{{ t("page.caseDetail.compare.title") }}</h3>
+            <p v-if="historyLoading" class="case-detail__hint">
+              {{ t("page.caseDetail.attribution.historyLoading") }}
+            </p>
+            <p v-else-if="historyComparison === null" class="case-detail__hint">
+              {{ t("page.caseDetail.attribution.historyEmpty") }}
+            </p>
+            <template v-else>
+              <p
+                v-if="historyComparison.previous === null"
+                class="case-detail__hint"
+              >
+                {{ t("page.caseDetail.compare.firstAttribution") }}
+              </p>
+              <div v-else class="compare__grid">
+                <div class="compare__col">
+                  <p class="compare__label">
+                    {{ t("page.caseDetail.compare.previous") }}
+                  </p>
+                  <p>{{ historyComparison.previous.category }}</p>
+                  <p>{{ historyComparison.previous.hypothesis }}</p>
+                  <p class="case-detail__hint">
+                    {{
+                      historyComparison.previous.confidence === null
+                        ? t("page.caseDetail.attribution.noConfidence")
+                        : t("page.caseDetail.attribution.confidence", {
+                            value: historyComparison.previous.confidence,
+                          })
+                    }}
+                  </p>
+                </div>
+                <div class="compare__col">
+                  <p class="compare__label">
+                    {{ t("page.caseDetail.compare.latest") }}
+                  </p>
+                  <p :class="{ 'compare__changed': historyComparison.changed.includes('category') }">
+                    {{ historyComparison.latest.category }}
+                  </p>
+                  <p :class="{ 'compare__changed': historyComparison.changed.includes('hypothesis') }">
+                    {{ historyComparison.latest.hypothesis }}
+                  </p>
+                  <p
+                    class="case-detail__hint"
+                    :class="{ 'compare__changed': historyComparison.changed.includes('confidence') }"
+                  >
+                    {{
+                      historyComparison.latest.confidence === null
+                        ? t("page.caseDetail.attribution.noConfidence")
+                        : t("page.caseDetail.attribution.confidence", {
+                            value: historyComparison.latest.confidence,
+                          })
+                    }}
+                  </p>
+                </div>
+              </div>
+              <p class="case-detail__hint">
+                {{ t("page.caseDetail.compare.evidence") }}:
+                {{ evidenceRefs(historyComparison.latest).join("、") || "—" }}
+              </p>
+            </template>
+          </section>
         </UiCard>
 
         <UiCard :title="t('page.caseDetail.sections.clusterEvidence')">
@@ -520,6 +766,71 @@ onMounted(load);
         </UiCard>
       </div>
 
+      <UiCard :title="t('page.caseDetail.compare.snapshots')">
+        <p v-if="snapshotLoading" class="case-detail__hint">
+          {{ t("page.caseDetail.snapshots.loading") }}
+        </p>
+        <p v-else-if="noConnector" class="case-detail__hint">
+          {{ t("page.caseDetail.snapshots.noConnectors") }}
+        </p>
+        <p v-else-if="snapshotComparison === null" class="case-detail__hint">
+          {{ t("page.caseDetail.compare.noSnapshot") }}
+        </p>
+        <template v-else>
+          <p class="case-detail__hint">
+            {{
+              t("page.caseDetail.compare.snapshotMeta", {
+                time: formatDate(snapshotComparison.latest.createdAt),
+                trigger: t(
+                  `page.caseDetail.snapshots.triggers.${snapshotComparison.latest.trigger}`,
+                ),
+              })
+            }}
+          </p>
+          <p
+            v-if="snapshotComparison.previous === null"
+            class="case-detail__hint"
+          >
+            {{ t("page.caseDetail.compare.firstSnapshot") }}
+          </p>
+          <template v-else-if="snapshotComparison.diff">
+            <div class="diff-summary">
+              <p>
+                {{ t("page.caseDetail.compare.total", {
+                  before: snapshotComparison.diff.total.before,
+                  after: snapshotComparison.diff.total.after,
+                }) }}
+              </p>
+              <p>
+                {{ t("page.caseDetail.diff.added") }}:
+                {{ snapshotComparison.diff.added.length }}
+                · {{ t("page.caseDetail.diff.removed") }}:
+                {{ snapshotComparison.diff.removed.length }}
+                · {{ t("page.caseDetail.diff.rankChanged") }}:
+                {{ snapshotComparison.diff.rankChanged.length }}
+              </p>
+              <ul class="diff-list">
+                <li v-for="item in snapshotComparison.diff.added.slice(0, 5)" :key="`a-${item}`">
+                  + {{ item }}
+                </li>
+                <li v-for="item in snapshotComparison.diff.removed.slice(0, 5)" :key="`r-${item}`">
+                  − {{ item }}
+                </li>
+                <li
+                  v-for="item in snapshotComparison.diff.rankChanged.slice(0, 5)"
+                  :key="`c-${item.item_id}`"
+                >
+                  {{ item.item_id }}: {{ item.from }} → {{ item.to }}
+                </li>
+              </ul>
+            </div>
+          </template>
+          <p v-else class="case-detail__hint">
+            {{ t("page.caseDetail.diff.none") }}
+          </p>
+        </template>
+      </UiCard>
+
       <UiCard :title="t('page.caseDetail.sections.timeline')">
         <ul v-if="caseData.events && caseData.events.length > 0" class="timeline">
           <li v-for="event in caseData.events" :key="event.id" class="timeline__item">
@@ -541,9 +852,9 @@ onMounted(load);
         <div class="modal" role="dialog" aria-modal="true" :aria-label="t('page.caseDetail.linkage.title')">
           <header class="modal__header">
             <h2>{{ t("page.caseDetail.linkage.title") }}</h2>
-            <UiButton variant="ghost" @click="closeLinkage">
+            <AppButton variant="ghost" @click="closeLinkage">
               {{ t("page.caseDetail.close") }}
-            </UiButton>
+            </AppButton>
           </header>
           <p class="modal__subtitle">{{ t("page.caseDetail.linkage.subtitle") }}</p>
           <form class="modal__form" @submit.prevent="saveLinkage">
@@ -573,12 +884,12 @@ onMounted(load);
               {{ t(linkageError) }}
             </p>
             <footer class="modal__footer">
-              <UiButton variant="secondary" :disabled="busy !== null" @click="closeLinkage">
+              <AppButton variant="secondary" :disabled="busy !== null" @click="closeLinkage">
                 {{ t("page.caseDetail.cancel") }}
-              </UiButton>
-              <UiButton type="submit" :disabled="busy !== null">
+              </AppButton>
+              <AppButton type="submit" :disabled="busy !== null">
                 {{ t("page.caseDetail.save") }}
-              </UiButton>
+              </AppButton>
             </footer>
           </form>
         </div>
@@ -810,5 +1121,70 @@ onMounted(load);
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
+}
+.compare {
+  margin-top: 0.8rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line);
+}
+
+.compare h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.86rem;
+}
+
+.compare__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.compare__col {
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  font-size: 0.82rem;
+}
+
+.compare__col p {
+  margin: 0 0 0.3rem;
+}
+
+.compare__label {
+  color: var(--text-faint);
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.compare__changed {
+  color: var(--accent-on-tint);
+  font-weight: 600;
+}
+
+.ai-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+}
+
+.diff-summary {
+  font-size: 0.82rem;
+}
+
+.diff-list {
+  margin: 0.4rem 0 0;
+  padding-left: 1rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 639px) {
+  .compare__grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

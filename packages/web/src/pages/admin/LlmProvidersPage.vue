@@ -5,9 +5,9 @@ import { apiAction } from "../../api/actions";
 import { ApiError } from "../../api/client";
 import { useDemoStore } from "../../stores/demo";
 import UiBadge from "../../ui/UiBadge.vue";
-import UiButton from "../../ui/UiButton.vue";
+import AppButton from "../../ui/AppButton.vue";
 import UiInput from "../../ui/UiInput.vue";
-import UiTable from "../../ui/UiTable.vue";
+import DataTable from "../../ui/DataTable.vue";
 
 type LlmPurpose = "attribution" | "embedding" | "clustering";
 type LlmProviderType = "openai_compat" | "workers_ai";
@@ -260,12 +260,12 @@ onMounted(loadProviders);
         </p>
       </div>
       <div class="admin-page__actions">
-        <UiButton variant="secondary" :disabled="loading" @click="loadProviders">
+        <AppButton variant="secondary" :disabled="loading" @click="loadProviders">
           {{ t("page.llmProviders.reload") }}
-        </UiButton>
-        <UiButton v-if="!demo.demo" @click="openCreate">
+        </AppButton>
+        <AppButton v-if="!demo.demo" @click="openCreate">
           {{ t("page.llmProviders.create") }}
-        </UiButton>
+        </AppButton>
       </div>
     </header>
 
@@ -283,7 +283,7 @@ onMounted(loadProviders);
       {{ t(noticeKey, noticeParams) }}
     </p>
 
-    <UiTable
+    <DataTable
       :columns="columns"
       :rows="providers"
       :empty-text="
@@ -318,10 +318,10 @@ onMounted(loadProviders);
       </template>
       <template #cell-actions="{ row }">
         <div class="row-actions">
-          <UiButton v-if="!demo.demo" variant="secondary" @click="openEdit(row)">
+          <AppButton v-if="!demo.demo" variant="secondary" @click="openEdit(row)">
             {{ t("page.llmProviders.edit") }}
-          </UiButton>
-          <UiButton
+          </AppButton>
+          <AppButton
             variant="secondary"
             :disabled="testingId !== null"
             @click="runTest(row)"
@@ -331,8 +331,8 @@ onMounted(loadProviders);
                 ? t("page.llmProviders.testing")
                 : t("page.llmProviders.testAction")
             }}
-          </UiButton>
-          <UiButton
+          </AppButton>
+          <AppButton
             v-if="!demo.demo"
             variant="danger"
             :disabled="deletingId !== null"
@@ -343,10 +343,10 @@ onMounted(loadProviders);
                 ? t("page.llmProviders.deleting")
                 : t("page.llmProviders.deleteAction")
             }}
-          </UiButton>
+          </AppButton>
         </div>
       </template>
-    </UiTable>
+    </DataTable>
 
     <Teleport to="body">
       <div v-if="formOpen" class="modal-backdrop" @click.self="closeForm">
@@ -368,9 +368,9 @@ onMounted(loadProviders);
                   : t("page.llmProviders.editTitle")
               }}
             </h2>
-            <UiButton variant="ghost" @click="closeForm">
+            <AppButton variant="ghost" @click="closeForm">
               {{ t("page.llmProviders.close") }}
-            </UiButton>
+            </AppButton>
           </header>
 
           <form class="provider-form" @submit.prevent="submitForm">
@@ -499,14 +499,14 @@ onMounted(loadProviders);
             </p>
 
             <footer class="modal__footer field--wide">
-              <UiButton
+              <AppButton
                 variant="secondary"
                 :disabled="submitting"
                 @click="closeForm"
               >
                 {{ t("page.llmProviders.cancel") }}
-              </UiButton>
-              <UiButton
+              </AppButton>
+              <AppButton
                 type="submit"
                 :disabled="
                   submitting ||
@@ -521,7 +521,7 @@ onMounted(loadProviders);
                       ? t("page.llmProviders.form.submitCreate")
                       : t("page.llmProviders.form.submitUpdate")
                 }}
-              </UiButton>
+              </AppButton>
             </footer>
           </form>
         </div>

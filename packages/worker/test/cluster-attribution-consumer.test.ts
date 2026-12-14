@@ -180,7 +180,11 @@ describe("CASE_ATTRIBUTION cluster messages", () => {
       rootCauseCategory: "synonym",
       rootCauseSummary: "主词未扩展至苹果16 Pro",
       confidence: 86,
+      recommendation: "补充同义词映射",
     });
+    expect(JSON.parse(row?.suggestedMergeClusterIdsJson ?? "[]")).toEqual([
+      "clu_02",
+    ]);
     // The suggested merge is advisory: both clusters still exist.
     expect(await db.select().from(problemClusters)).toHaveLength(2);
     const audits = await db
@@ -250,6 +254,40 @@ describe("CASE_ATTRIBUTION cluster messages", () => {
     );
     expect(queued).toBe(false);
     expect((await clusterRow(clusterId))?.status).toBe("open");
+  });
+
+  it("force enqueues below the threshold but refuses closed clusters", async () => {
+    const clusterId = await seedCluster();
+    const sent: AttributionQueueMessage[] = [];
+    const services = {
+      ...actionServices(testEnv),
+      attributionQueue: {
+        async send(body: AttributionQueueMessage) {
+          sent.push(body);
+        },
+      },
+    };
+
+    await expect(
+      maybeEnqueueClusterAttribution(services, tenantId, clusterId, 2, "open"),
+    ).resolves.toBe(false);
+    await expect(
+      maybeEnqueueClusterAttribution(services, tenantId, clusterId, 2, "open", {
+        force: true,
+      }),
+    ).resolves.toBe(true);
+    expect(sent).toEqual([{ kind: "cluster", clusterId, tenantId }]);
+
+    await db
+      .update(problemClusters)
+      .set({ status: "closed" })
+      .where(eq(problemClusters.id, clusterId));
+    await expect(
+      maybeEnqueueClusterAttribution(services, tenantId, clusterId, 2, "closed", {
+        force: true,
+      }),
+    ).resolves.toBe(false);
+    expect(sent).toHaveLength(1);
   });
 
   it("enqueues L3 when a new cluster reaches the threshold", async () => {

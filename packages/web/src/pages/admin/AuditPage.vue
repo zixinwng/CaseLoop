@@ -2,10 +2,10 @@
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ApiError, api } from "../../api/client";
-import UiButton from "../../ui/UiButton.vue";
+import AppButton from "../../ui/AppButton.vue";
 import UiCard from "../../ui/UiCard.vue";
 import UiInput from "../../ui/UiInput.vue";
-import UiTable from "../../ui/UiTable.vue";
+import DataTable from "../../ui/DataTable.vue";
 
 interface AuditRow {
   id: string;
@@ -146,16 +146,16 @@ onMounted(() => {
           />
         </div>
         <div class="filters__actions">
-          <UiButton
+          <AppButton
             variant="secondary"
             :disabled="loading"
             @click="resetFilters"
           >
             {{ t("page.audit.filters.reset") }}
-          </UiButton>
-          <UiButton type="submit" :disabled="loading">
+          </AppButton>
+          <AppButton type="submit" :disabled="loading">
             {{ t("page.audit.filters.apply") }}
-          </UiButton>
+          </AppButton>
         </div>
       </form>
     </UiCard>
@@ -164,7 +164,7 @@ onMounted(() => {
       {{ t(errorKey) }}
     </p>
 
-    <UiTable
+    <DataTable
       :columns="columns"
       :rows="rows"
       :empty-text="loading ? t('page.audit.loading') : t('page.audit.empty')"
@@ -181,14 +181,14 @@ onMounted(() => {
       <template #cell-detail="{ row }">
         <code class="detail">{{ formatDetail(row.detail) }}</code>
       </template>
-    </UiTable>
+    </DataTable>
 
     <div v-if="nextCursor" class="load-more">
-      <UiButton variant="secondary" :disabled="loading" @click="loadMore">
+      <AppButton variant="secondary" :disabled="loading" @click="loadMore">
         {{
           loading ? t("page.audit.loading") : t("page.audit.loadMore")
         }}
-      </UiButton>
+      </AppButton>
     </div>
   </section>
 </template>

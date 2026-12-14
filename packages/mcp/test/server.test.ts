@@ -35,6 +35,8 @@ const catalog = {
     action("cluster.get", "Get one problem cluster."),
     action("cluster.merge", "Merge problem clusters."),
     action("cluster.split", "Split a problem cluster."),
+    action("cluster.runAttribution", "Force one cluster attribution pass."),
+    action("cluster.pushToRulePilot", "Push a cluster to RulePilot."),
     action("case.ingest", "Ingest Badcases."),
     action("case.import", "Import Badcases."),
     action("qj.sync", "Sync a QueryJudge round."),
@@ -115,7 +117,7 @@ describe("mcp server generation", () => {
 
     const tools = await client.listTools();
     const names = tools.tools.map((tool) => tool.name);
-    expect(tools.tools).toHaveLength(54);
+    expect(tools.tools).toHaveLength(56);
     expect(names).toEqual(
       expect.arrayContaining([
         "cl_case_list",
@@ -129,6 +131,8 @@ describe("mcp server generation", () => {
         "cl_cluster_get",
         "cl_cluster_merge",
         "cl_cluster_split",
+        "cl_cluster_runAttribution",
+        "cl_cluster_pushToRulePilot",
         "cl_case_ingest",
         "cl_case_import",
         "cl_qj_sync",

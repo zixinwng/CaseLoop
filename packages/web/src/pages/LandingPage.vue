@@ -13,7 +13,8 @@ import { useAuthStore } from "../stores/auth";
 import { useDemoStore } from "../stores/demo";
 import ThemeToggle from "../ui/theme/ThemeToggle.vue";
 import { useTheme } from "../ui/theme/vue";
-import UiButton from "../ui/UiButton.vue";
+import AppButton from "../ui/AppButton.vue";
+import BrandLockup from "../ui/BrandLockup.vue";
 
 const { t } = useI18n();
 const router = useRouter();
@@ -52,44 +53,13 @@ const ctaLabel = computed(() => {
 const adminDemo = demoCredentials("admin");
 const memberDemo = demoCredentials("member");
 
-const timeline = [
-  { key: "report", labelKey: "page.landing.hero.caseTimelineReport", state: "done" },
-  { key: "enrich", labelKey: "page.landing.hero.caseTimelineEnrich", state: "done" },
-  { key: "attribute", labelKey: "page.landing.hero.caseTimelineAttribute", state: "done" },
-  { key: "fix", labelKey: "page.landing.hero.caseTimelineFix", state: "done" },
-  { key: "regress", labelKey: "page.landing.hero.caseTimelineRegress", state: "done" },
-  { key: "recur", labelKey: "page.landing.hero.caseTimelineRecur", state: "active" },
-] as const;
-
-const agents = [
-  {
-    labelKey: "page.landing.hero.casePatrol",
-    detailKey: "page.landing.hero.casePatrolDetail",
-    tone: "warning",
-  },
-  {
-    labelKey: "page.landing.hero.caseAttribution",
-    detailKey: "page.landing.hero.caseAttributionDetail",
-    tone: "accent",
-  },
-  {
-    labelKey: "page.landing.hero.caseRegression",
-    detailKey: "page.landing.hero.caseRegressionDetail",
-    tone: "success",
-  },
-  {
-    labelKey: "page.landing.hero.caseRecurrence",
-    detailKey: "page.landing.hero.caseRecurrenceDetail",
-    tone: "danger",
-  },
-] as const;
-
 const loopSteps = [
   { titleKey: "page.landing.loop.step1Title", detailKey: "page.landing.loop.step1Detail" },
   { titleKey: "page.landing.loop.step2Title", detailKey: "page.landing.loop.step2Detail" },
   { titleKey: "page.landing.loop.step3Title", detailKey: "page.landing.loop.step3Detail" },
   { titleKey: "page.landing.loop.step4Title", detailKey: "page.landing.loop.step4Detail" },
   { titleKey: "page.landing.loop.step5Title", detailKey: "page.landing.loop.step5Detail" },
+  { titleKey: "page.landing.loop.step6Title", detailKey: "page.landing.loop.step6Detail" },
 ] as const;
 
 const capabilities = [
@@ -151,7 +121,7 @@ onMounted(async () => {
   <div class="landing">
     <header class="landing-nav">
       <div class="nav-inner">
-        <RouterLink class="wordmark" to="/">CaseLoop</RouterLink>
+        <RouterLink class="wordmark" to="/"><BrandLockup /></RouterLink>
         <nav class="nav-links" aria-label="CaseLoop">
           <a class="nav-link" href="#loop">{{ t("page.landing.nav.loop") }}</a>
           <a class="nav-link" href="#agent">{{ t("page.landing.nav.agent") }}</a>
@@ -162,13 +132,13 @@ onMounted(async () => {
         </nav>
         <div class="nav-actions">
           <ThemeToggle :label="themeLabel" />
-          <UiButton
+          <AppButton
             v-if="cta.kind !== 'demo'"
             variant="primary"
             @click="onCta"
           >
             {{ ctaLabel }}
-          </UiButton>
+          </AppButton>
         </div>
       </div>
     </header>
@@ -181,22 +151,22 @@ onMounted(async () => {
           <p class="hero-subtitle">{{ t("page.landing.hero.subtitle") }}</p>
 
           <div v-if="cta.kind === 'demo'" class="hero-actions">
-            <UiButton
+            <AppButton
               :disabled="entering !== null"
               @click="enterAs('admin')"
             >
               {{ t("page.landing.hero.adminCta") }}
-            </UiButton>
-            <UiButton
+            </AppButton>
+            <AppButton
               variant="secondary"
               :disabled="entering !== null"
               @click="enterAs('member')"
             >
               {{ t("page.landing.hero.memberCta") }}
-            </UiButton>
+            </AppButton>
           </div>
           <div v-else class="hero-actions">
-            <UiButton @click="onCta">{{ ctaLabel }}</UiButton>
+            <AppButton @click="onCta">{{ ctaLabel }}</AppButton>
           </div>
 
           <p v-if="enterError" class="hero-error" role="alert">
@@ -220,36 +190,28 @@ onMounted(async () => {
           </a>
         </div>
 
-        <aside class="case-card" aria-label="Demo case">
+        <aside class="case-card" aria-label="AI 问题簇预览">
           <div class="case-card__top">
-            <span class="mono">{{ t("page.landing.hero.caseLabel") }}</span>
-            <span class="case-status">{{ t("page.landing.hero.caseStatus") }}</span>
+            <span class="mono">{{ t("page.landing.preview.label") }}</span>
+            <span class="case-status">{{ t("page.landing.preview.status") }}</span>
           </div>
-          <h2>{{ t("page.landing.hero.caseQuery") }}</h2>
-          <p class="case-title">{{ t("page.landing.hero.caseTitle") }}</p>
-          <p class="case-meta">{{ t("page.landing.hero.caseMeta") }}</p>
+          <h2>{{ t("page.landing.preview.title") }}</h2>
+          <p class="case-title">{{ t("page.landing.preview.rootCause") }}</p>
+          <p class="case-meta">{{ t("page.landing.preview.meta") }}</p>
 
-          <ol class="case-timeline">
-            <li
-              v-for="step in timeline"
-              :key="step.key"
-              class="case-step"
-              :class="`case-step--${step.state}`"
-            >
-              <span class="case-dot" />
-              <span>{{ t(step.labelKey) }}</span>
-            </li>
-          </ol>
-
-          <ul class="agent-list">
-            <li v-for="agent in agents" :key="agent.labelKey" class="agent-row">
-              <span class="agent-name">{{ t(agent.labelKey) }}</span>
-              <span class="agent-detail" :class="`agent-detail--${agent.tone}`">
-                {{ t(agent.detailKey) }}
-              </span>
-            </li>
-          </ul>
-          <p class="case-footer">{{ t("page.landing.hero.caseFooter") }}</p>
+          <div class="preview-block">
+            <p class="preview-label">{{ t("page.landing.preview.recommendationLabel") }}</p>
+            <p class="preview-text">{{ t("page.landing.preview.recommendation") }}</p>
+          </div>
+          <div class="preview-block">
+            <p class="preview-label">{{ t("page.landing.preview.mergeLabel") }}</p>
+            <span class="preview-chip">{{ t("page.landing.preview.merge") }}</span>
+          </div>
+          <div class="preview-block">
+            <p class="preview-label">{{ t("page.landing.preview.pushLabel") }}</p>
+            <span class="preview-chip preview-chip--success">{{ t("page.landing.preview.push") }}</span>
+          </div>
+          <p class="case-footer">{{ t("page.landing.preview.footer") }}</p>
         </aside>
       </section>
 
@@ -307,19 +269,19 @@ onMounted(async () => {
       <section class="closing">
         <h2>{{ t("page.landing.hero.title") }}</h2>
         <div v-if="cta.kind === 'demo'" class="closing-actions">
-          <UiButton :disabled="entering !== null" @click="enterAs('admin')">
+          <AppButton :disabled="entering !== null" @click="enterAs('admin')">
             {{ t("page.landing.hero.adminCta") }}
-          </UiButton>
-          <UiButton
+          </AppButton>
+          <AppButton
             variant="secondary"
             :disabled="entering !== null"
             @click="enterAs('member')"
           >
             {{ t("page.landing.hero.memberCta") }}
-          </UiButton>
+          </AppButton>
         </div>
         <div v-else class="closing-actions">
-          <UiButton @click="onCta">{{ ctaLabel }}</UiButton>
+          <AppButton @click="onCta">{{ ctaLabel }}</AppButton>
         </div>
         <p v-if="cta.kind === 'demo'" class="demo-hint">
           {{ memberDemo.email }} · {{ t("page.landing.hero.caseFooter") }}
@@ -861,6 +823,58 @@ onMounted(async () => {
 
   .hero h1 {
     font-size: clamp(2.4rem, 12vw, 3.4rem);
+  }
+}
+.preview-block {
+  display: grid;
+  gap: 0.2rem;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.preview-label {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.preview-text {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.preview-chip {
+  display: inline-flex;
+  width: fit-content;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--accent-soft);
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent-on-tint);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.preview-chip--success {
+  border-color: var(--success-soft);
+  background: var(--success-soft);
+  color: var(--success-on-tint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing *,
+  .landing *::before,
+  .landing *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }
 </style>

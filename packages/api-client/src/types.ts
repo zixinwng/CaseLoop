@@ -217,6 +217,7 @@ export interface IngestOutput {
   cluster_ids: string[];
   batch_id?: string;
   duplicate?: boolean;
+  reopened?: number;
 }
 
 export interface ImportInput {
@@ -230,6 +231,7 @@ export interface ImportOutput {
   processed: number;
   ingested: number;
   deduplicated: number;
+  reopened?: number;
   skipped: number;
   issues: { row: number; field?: string; message: string }[];
   dry_run: boolean;
@@ -243,6 +245,21 @@ export interface ClusterRepresentativeQuery {
   symptom_tags: string[];
 }
 
+export interface SuggestedClusterSummary {
+  cluster_id: string;
+  title: string;
+  status: ClusterStatus;
+  affected_pv: number;
+  case_count: number;
+}
+
+export interface ClusterHandoffSummary {
+  handoff_id: string;
+  status: "sent" | "failed";
+  workbench_url: string | null;
+  created_at: string;
+}
+
 export interface ClusterDto {
   cluster_id: string;
   title: string;
@@ -251,6 +268,10 @@ export interface ClusterDto {
   root_cause_category: ClusterRootCauseCategory | null;
   root_cause_summary: string | null;
   confidence: number | null;
+  recommendation: string | null;
+  suggested_merge_cluster_ids: string[];
+  suggested_merge_clusters: SuggestedClusterSummary[];
+  last_handoff: ClusterHandoffSummary | null;
   affected_pv: number;
   case_count: number;
   representative_queries: ClusterRepresentativeQuery[];
@@ -268,6 +289,7 @@ export interface ClusterListInput {
   source?: CaseSource;
   assignee_id?: string;
   q?: string;
+  attention?: string;
   limit?: number;
   cursor?: string;
 }
@@ -298,7 +320,27 @@ export interface ClusterUpdateInput {
   root_cause_category?: ClusterRootCauseCategory | null;
   root_cause_summary?: string | null;
   confidence?: number | null;
+  recommendation?: string | null;
+  suggested_merge_cluster_ids?: string[] | null;
   status?: ClusterStatus;
+}
+
+export interface ClusterRunAttributionOutput {
+  enqueued: boolean;
+}
+
+export interface ClusterPushInput {
+  cluster_id: string;
+  idempotency_key?: string;
+}
+
+export interface ClusterPushOutput {
+  handoff_id: string;
+  cluster_id: string;
+  status: "sent";
+  upstream_status: number;
+  workbench_url: string | null;
+  idempotency_key: string;
 }
 
 export interface ClusterMergeInput {
@@ -344,6 +386,7 @@ export interface QjSyncOutput {
   round_id: string;
   ingested: number;
   deduplicated: number;
+  reopened?: number;
   cluster_ids: string[];
 }
 
@@ -372,6 +415,9 @@ export interface DashboardSummary {
   root_cause_distribution: Record<ClusterRootCauseCategory, number>;
   source_distribution: Record<CaseSource, number>;
   pending_verification: number;
+  pending_attribution_clusters: number;
+  merge_suggestion_clusters: number;
+  handoff_sent_clusters: number;
 }
 
 export interface SisterLinkDto {
@@ -439,6 +485,10 @@ export interface CaseLoopClient {
     recluster(input: {
       cluster_id: string;
     }): Promise<ClusterReclusterOutput>;
+    runAttribution(input: {
+      cluster_id: string;
+    }): Promise<ClusterRunAttributionOutput>;
+    pushToRulePilot(input: ClusterPushInput): Promise<ClusterPushOutput>;
   };
   dashboard: {
     summary(): Promise<DashboardSummary>;

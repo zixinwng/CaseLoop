@@ -6,11 +6,12 @@ import { apiAction } from "../api/actions";
 import { ApiError } from "../api/client";
 import { importCases, type ImportResponse } from "../api/governance";
 import { useAuthStore } from "../stores/auth";
+import AppButton from "../ui/AppButton.vue";
+import DataTable from "../ui/DataTable.vue";
+import FilterBar from "../ui/FilterBar.vue";
+import PageHeader from "../ui/PageHeader.vue";
 import UiBadge from "../ui/UiBadge.vue";
-import UiButton from "../ui/UiButton.vue";
-import UiCard from "../ui/UiCard.vue";
 import UiInput from "../ui/UiInput.vue";
-import UiTable from "../ui/UiTable.vue";
 import {
   buildCaseCreateInput,
   detectImportFormat,
@@ -92,6 +93,18 @@ const errorKey = ref<string | null>(null);
 const noticeKey = ref<string | null>(null);
 
 const canWrite = computed(() => auth.role !== "viewer");
+const activeFilters = computed(
+  () =>
+    [
+      statusFilter.value,
+      sourceFilter.value,
+      severityFilter.value,
+      signalTypeFilter.value,
+      clusterFilter.value,
+      assigneeFilter.value,
+      variantKeyFilter.value,
+    ].filter((value) => value !== "").length,
+);
 
 const createOpen = ref(false);
 const createSubmitting = ref(false);
@@ -469,32 +482,45 @@ onMounted(() => {
 
 <template>
   <section class="cases-page">
-    <header class="cases-page__header">
-      <div>
-        <h1 class="cases-page__title">{{ t("page.cases.title") }}</h1>
-        <p class="cases-page__subtitle">{{ t("page.cases.subtitle") }}</p>
-      </div>
-      <div class="cases-page__actions">
-        <UiButton variant="secondary" :disabled="loading" @click="load(true)">
+    <PageHeader
+      :title="t('page.cases.title')"
+      :description="t('page.cases.subtitle')"
+    >
+      <template #actions>
+        <AppButton variant="secondary" :disabled="loading" @click="load(true)">
           {{ t("page.cases.reload") }}
-        </UiButton>
-        <UiButton
+        </AppButton>
+        <AppButton
           variant="secondary"
           :disabled="loading || exporting"
           @click="exportCases"
         >
           {{ exporting ? t("page.cases.exporting") : t("page.cases.export") }}
-        </UiButton>
-        <UiButton v-if="canWrite" variant="secondary" @click="openImport">
+        </AppButton>
+        <AppButton v-if="canWrite" variant="secondary" @click="openImport">
           {{ t("page.cases.import.open") }}
-        </UiButton>
-        <UiButton v-if="canWrite" @click="openCreate">
+        </AppButton>
+        <AppButton v-if="canWrite" @click="openCreate">
           {{ t("page.cases.create") }}
-        </UiButton>
-      </div>
-    </header>
+        </AppButton>
+      </template>
+    </PageHeader>
 
-    <UiCard>
+    <p class="cases-page__ai-hint">
+      {{ t("page.cases.aiHint") }}
+      <RouterLink class="case-link" :to="{ name: 'clusters' }">
+        {{ t("page.cases.aiLink") }}
+      </RouterLink>
+    </p>
+
+    <FilterBar
+      v-model:search="variantKeyFilter"
+      :active-count="activeFilters"
+      :loading="loading"
+      :search-placeholder="t('page.cases.filters.variantKeyPlaceholder')"
+      :reset-label="t('page.cases.filters.reset')"
+      @reset="resetFilters"
+    >
       <form class="filters" @submit.prevent="applyFilters">
         <div class="field">
           <label for="cases-status">{{ t("page.cases.filters.status") }}</label>
@@ -550,15 +576,6 @@ onMounted(() => {
             :disabled="loading"
           />
         </div>
-        <div class="field">
-          <label for="cases-variant">{{ t("page.cases.filters.variantKey") }}</label>
-          <UiInput
-            id="cases-variant"
-            v-model="variantKeyFilter"
-            :placeholder="t('page.cases.filters.variantKeyPlaceholder')"
-            :disabled="loading"
-          />
-        </div>
         <div class="filters__preset">
           <button
             type="button"
@@ -572,24 +589,32 @@ onMounted(() => {
           </button>
         </div>
         <div class="filters__actions">
-          <UiButton variant="secondary" :disabled="loading" @click="resetFilters">
+          <AppButton variant="secondary" :disabled="loading" @click="resetFilters">
             {{ t("page.cases.filters.reset") }}
-          </UiButton>
-          <UiButton type="submit" :disabled="loading">
+          </AppButton>
+          <AppButton type="submit" :disabled="loading">
             {{ t("page.cases.filters.apply") }}
-          </UiButton>
+          </AppButton>
         </div>
       </form>
-    </UiCard>
+    </FilterBar>
 
     <p v-if="errorKey" class="page-alert" role="alert">{{ t(errorKey) }}</p>
     <p v-if="noticeKey" class="page-notice" role="status">{{ t(noticeKey) }}</p>
 
-    <div class="cases-table" @click="onTableClick">
-      <UiTable
+    <div class="cases-table">
+      <DataTable
         :columns="columns"
         :rows="rows"
-        :empty-text="loading ? t('page.cases.loading') : t('page.cases.empty')"
+        row-key="id"
+        :loading="loading"
+        :error="errorKey ? t(errorKey) : null"
+        :empty-title="t('page.cases.empty')"
+        :empty-description="t('page.cases.emptyHint')"
+        :error-title="t('page.cases.errors.title')"
+        :retry-label="t('common.retry')"
+        @row-click="(row) => openCase(String(row.id))"
+        @retry="load(true)"
       >
         <template #cell-query="{ row }">
           <RouterLink class="case-link" :to="{ name: 'case-detail', params: { id: row.id } }">
@@ -628,13 +653,13 @@ onMounted(() => {
         <template #cell-createdAt="{ value }">
           {{ formatDate(String(value)) }}
         </template>
-      </UiTable>
+      </DataTable>
     </div>
 
     <div v-if="nextCursor" class="load-more">
-      <UiButton variant="secondary" :disabled="loading" @click="loadMore">
+      <AppButton variant="secondary" :disabled="loading" @click="loadMore">
         {{ loading ? t("page.cases.loading") : t("page.cases.loadMore") }}
-      </UiButton>
+      </AppButton>
     </div>
 
     <Teleport to="body">
@@ -642,9 +667,9 @@ onMounted(() => {
         <div class="modal" role="dialog" aria-modal="true" :aria-label="t('page.cases.createTitle')">
           <header class="modal__header">
             <h2>{{ t("page.cases.createTitle") }}</h2>
-            <UiButton variant="ghost" @click="closeCreate">
+            <AppButton variant="ghost" @click="closeCreate">
               {{ t("page.cases.close") }}
-            </UiButton>
+            </AppButton>
           </header>
 
           <template v-if="dedupedCase">
@@ -653,12 +678,12 @@ onMounted(() => {
               {{ t("page.cases.deduped", { query: dedupedCase.query }) }}
             </p>
             <footer class="modal__footer">
-              <UiButton variant="secondary" @click="closeCreate">
+              <AppButton variant="secondary" @click="closeCreate">
                 {{ t("page.cases.stay") }}
-              </UiButton>
-              <UiButton @click="openCase(dedupedCase.id)">
+              </AppButton>
+              <AppButton @click="openCase(dedupedCase.id)">
                 {{ t("page.cases.viewExisting") }}
-              </UiButton>
+              </AppButton>
             </footer>
           </template>
 
@@ -754,15 +779,15 @@ onMounted(() => {
               </p>
 
               <footer class="modal__footer">
-                <UiButton variant="secondary" :disabled="createSubmitting" @click="closeCreate">
+                <AppButton variant="secondary" :disabled="createSubmitting" @click="closeCreate">
                   {{ t("page.cases.cancel") }}
-                </UiButton>
-                <UiButton
+                </AppButton>
+                <AppButton
                   type="submit"
                   :disabled="createSubmitting || createForm.query.trim() === ''"
                 >
                   {{ createSubmitting ? t("page.cases.creating") : t("page.cases.submitCreate") }}
-                </UiButton>
+                </AppButton>
               </footer>
             </form>
           </template>
@@ -776,9 +801,9 @@ onMounted(() => {
               <h2>{{ t("page.cases.import.title") }}</h2>
               <p class="modal__subtitle">{{ t("page.cases.import.subtitle") }}</p>
             </div>
-            <UiButton variant="ghost" @click="closeImport">
+            <AppButton variant="ghost" @click="closeImport">
               {{ t("page.cases.close") }}
-            </UiButton>
+            </AppButton>
           </header>
 
           <div class="drawer__body">
@@ -807,7 +832,7 @@ onMounted(() => {
             <pre v-if="importPreviewText" class="file-preview">{{ importPreviewText }}</pre>
 
             <div class="drawer__actions">
-              <UiButton
+              <AppButton
                 variant="secondary"
                 :disabled="importSubmitting || importContent === ''"
                 @click="runDryRun"
@@ -817,7 +842,7 @@ onMounted(() => {
                     ? t("page.cases.import.running")
                     : t("page.cases.import.dryRun")
                 }}
-              </UiButton>
+              </AppButton>
             </div>
 
             <p v-if="importErrorKey" class="page-alert" role="alert">
@@ -863,7 +888,7 @@ onMounted(() => {
                 </tbody>
               </table>
               <div class="drawer__actions">
-                <UiButton
+                <AppButton
                   :disabled="importSubmitting || importResult.valid === 0"
                   @click="commitImport"
                 >
@@ -872,7 +897,7 @@ onMounted(() => {
                       ? t("page.cases.import.committing")
                       : t("page.cases.import.commit")
                   }}
-                </UiButton>
+                </AppButton>
               </div>
             </div>
 
@@ -881,9 +906,9 @@ onMounted(() => {
                 {{ t(committedSummary.key, committedSummary.params) }}
               </p>
               <div class="drawer__actions">
-                <UiButton variant="secondary" @click="closeImport">
+                <AppButton variant="secondary" @click="closeImport">
                   {{ t("page.cases.import.done") }}
-                </UiButton>
+                </AppButton>
               </div>
             </div>
           </div>
@@ -1203,5 +1228,21 @@ onMounted(() => {
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
+}
+.cases-page__ai-hint {
+  margin: 0 0 0.9rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--accent-soft);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-on-tint);
+  font-size: 0.82rem;
+}
+
+.cases-page__ai-hint a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 </style>

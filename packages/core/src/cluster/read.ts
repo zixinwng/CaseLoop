@@ -3,12 +3,18 @@ import type { Database } from "../db/database";
 import {
   auditLogs,
   cases,
+  clusterHandoffs,
   problemClusters,
   type ClusterRootCauseCategory,
   type ClusterSignalBucket,
   type ClusterStatus,
 } from "../db/schema";
 import { allowedClusterTransitions } from "../domain/cluster-machine";
+import {
+  resolveSuggestionsFor,
+  type ResolvedSuggestions,
+  type SuggestedClusterSummary,
+} from "./suggestions";
 
 /** Contract-shaped cluster read model (`snake_case`, design D10). */
 export interface ClusterRepresentativeQuery {
@@ -26,6 +32,13 @@ export interface ClusterEventDto {
   created_at: Date;
 }
 
+export interface ClusterHandoffDto {
+  handoff_id: string;
+  status: "sent" | "failed";
+  workbench_url: string | null;
+  created_at: Date;
+}
+
 export interface ClusterDto {
   cluster_id: string;
   title: string;
@@ -34,6 +47,10 @@ export interface ClusterDto {
   root_cause_category: ClusterRootCauseCategory | null;
   root_cause_summary: string | null;
   confidence: number | null;
+  recommendation: string | null;
+  suggested_merge_cluster_ids: string[];
+  suggested_merge_clusters: SuggestedClusterSummary[];
+  last_handoff: ClusterHandoffDto | null;
   affected_pv: number;
   case_count: number;
   representative_queries: ClusterRepresentativeQuery[];
@@ -144,10 +161,53 @@ export async function clusterEventsFor(
   }));
 }
 
+/** Latest handoff per cluster (one query, no N+1). */
+export async function lastHandoffsFor(
+  db: Database,
+  tenantId: string,
+  clusterIds: readonly string[],
+): Promise<Map<string, ClusterHandoffDto>> {
+  const out = new Map<string, ClusterHandoffDto>();
+  if (clusterIds.length === 0) return out;
+
+  const rows = await db
+    .select({
+      id: clusterHandoffs.id,
+      clusterId: clusterHandoffs.clusterId,
+      status: clusterHandoffs.status,
+      workbenchUrl: clusterHandoffs.workbenchUrl,
+      createdAt: clusterHandoffs.createdAt,
+    })
+    .from(clusterHandoffs)
+    .where(
+      and(
+        eq(clusterHandoffs.tenantId, tenantId),
+        inArray(clusterHandoffs.clusterId, [...clusterIds]),
+      ),
+    )
+    .orderBy(desc(clusterHandoffs.createdAt), sql`rowid desc`);
+
+  for (const row of rows) {
+    if (out.has(row.clusterId)) continue;
+    out.set(row.clusterId, {
+      handoff_id: row.id,
+      status: row.status,
+      workbench_url: row.workbenchUrl,
+      created_at: row.createdAt,
+    });
+  }
+  return out;
+}
+
 export function serializeCluster(
   row: typeof problemClusters.$inferSelect,
   representativeQueries: ClusterRepresentativeQuery[] = [],
+  extras: {
+    suggestions?: ResolvedSuggestions;
+    lastHandoff?: ClusterHandoffDto | null;
+  } = {},
 ): ClusterDto {
+  const suggestions = extras.suggestions ?? { ids: [], clusters: [] };
   return {
     cluster_id: row.id,
     title: row.title,
@@ -156,6 +216,10 @@ export function serializeCluster(
     root_cause_category: row.rootCauseCategory,
     root_cause_summary: row.rootCauseSummary,
     confidence: row.confidence,
+    recommendation: row.recommendation,
+    suggested_merge_cluster_ids: suggestions.ids,
+    suggested_merge_clusters: suggestions.clusters,
+    last_handoff: extras.lastHandoff ?? null,
     affected_pv: row.affectedPv,
     case_count: row.caseCount,
     representative_queries: representativeQueries,
@@ -172,12 +236,17 @@ export async function serializeClusterDetail(
   tenantId: string,
   row: typeof problemClusters.$inferSelect,
 ): Promise<ClusterDetailDto> {
-  const [representatives, events] = await Promise.all([
+  const [representatives, events, suggestions, handoffs] = await Promise.all([
     representativeQueriesFor(db, tenantId, [row.id]),
     clusterEventsFor(db, tenantId, row.id),
+    resolveSuggestionsFor(db, tenantId, [row]),
+    lastHandoffsFor(db, tenantId, [row.id]),
   ]);
   return {
-    ...serializeCluster(row, representatives.get(row.id) ?? []),
+    ...serializeCluster(row, representatives.get(row.id) ?? [], {
+      suggestions: suggestions.get(row.id),
+      lastHandoff: handoffs.get(row.id) ?? null,
+    }),
     events,
     allowed_transitions: allowedClusterTransitions(row.status),
   };

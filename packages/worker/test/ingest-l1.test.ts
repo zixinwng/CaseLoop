@@ -110,9 +110,9 @@ describe("L1 deterministic ingest", () => {
     expect(merged?.query).toBe("  iPhone 16  Pro  ");
   });
 
-  it("does not merge into a closed case and creates a new one", async () => {
+  it("reopens the most recent closed case on recurrence", async () => {
     const first = await ingest(tenantId, "batch-closed-1", [
-      { query: "closed query", affected_pv: 10 },
+      { query: "closed query", affected_pv: 10, severity: "low" },
     ]);
     expect(first.ingested).toBe(1);
     const [row] = await db.select().from(cases);
@@ -122,11 +122,110 @@ describe("L1 deterministic ingest", () => {
       .where(eq(cases.id, row!.id));
 
     const second = await ingest(tenantId, "batch-closed-2", [
-      { query: "closed query", affected_pv: 5 },
+      { query: "closed query", affected_pv: 5, severity: "high" },
     ]);
-    expect(second.ingested).toBe(1);
-    expect(second.deduplicated).toBe(0);
-    expect(await db.select().from(cases)).toHaveLength(2);
+    expect(second).toMatchObject({
+      ingested: 0,
+      deduplicated: 1,
+      reopened: 1,
+    });
+    const rows = await db.select().from(cases);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: row!.id,
+      status: "reopened",
+      recurrenceCount: 1,
+      affectedPv: 15,
+      occurrenceCount: 2,
+      severity: "high",
+    });
+
+    const events = await db
+      .select()
+      .from(caseEvents)
+      .where(eq(caseEvents.caseId, row!.id));
+    expect(
+      events.some(
+        (event) =>
+          event.kind === "transition" &&
+          event.fromStatus === "closed" &&
+          event.toStatus === "reopened",
+      ),
+    ).toBe(true);
+    expect(
+      events.some(
+        (event) =>
+          event.kind === "evidence" &&
+          (event.payload ?? "").includes("ingest_reopen"),
+      ),
+    ).toBe(true);
+    const [audit] = await db
+      .select()
+      .from(auditLogs)
+      .where(eq(auditLogs.action, "case.reopen"));
+    expect(audit?.entityId).toBe(row!.id);
+  });
+
+  it("detaches a reopened case from its closed cluster and re-clusters it", async () => {
+    const first = await ingest(tenantId, "batch-cluster-1", [
+      { query: "cluster reopen", affected_pv: 10 },
+    ]);
+    const originalClusterId = first.cluster_ids[0]!;
+    const row = await caseByQuery("cluster reopen");
+    await db
+      .update(problemClusters)
+      .set({ status: "closed" })
+      .where(eq(problemClusters.id, originalClusterId));
+    await db
+      .update(cases)
+      .set({ status: "closed", updatedAt: new Date() })
+      .where(eq(cases.id, row!.id));
+
+    const second = await ingest(tenantId, "batch-cluster-2", [
+      { query: "cluster reopen", affected_pv: 4 },
+    ]);
+    expect(second).toMatchObject({ reopened: 1, deduplicated: 1 });
+    const reopened = await caseByQuery("cluster reopen");
+    expect(reopened?.status).toBe("reopened");
+    expect(reopened?.clusterId).not.toBe(originalClusterId);
+    expect(second.cluster_ids).toContain(reopened?.clusterId);
+    const [oldCluster] = await db
+      .select()
+      .from(problemClusters)
+      .where(eq(problemClusters.id, originalClusterId));
+    expect(oldCluster?.status).toBe("closed");
+  });
+
+  it("reopens exactly once under concurrent observations", async () => {
+    await ingest(tenantId, "batch-race-0", [{ query: "race query" }]);
+    const [row] = await db.select().from(cases);
+    await db
+      .update(cases)
+      .set({ status: "closed", updatedAt: new Date() })
+      .where(eq(cases.id, row!.id));
+
+    const results = await Promise.all([
+      ingest(tenantId, "batch-race-1", [{ query: "race query", affected_pv: 1 }]),
+      ingest(tenantId, "batch-race-2", [{ query: "race query", affected_pv: 2 }]),
+    ]);
+    const reopened = results.reduce(
+      (total, result) => total + (result.reopened ?? 0),
+      0,
+    );
+    expect(reopened).toBe(1);
+    const rows = await db.select().from(cases);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.status).toBe("reopened");
+    const transitions = await db
+      .select()
+      .from(caseEvents)
+      .where(eq(caseEvents.caseId, row!.id));
+    expect(
+      transitions.filter(
+        (event) =>
+          event.kind === "transition" && event.toStatus === "reopened",
+      ),
+    ).toHaveLength(1);
   });
 
   it("adds the maximum affected_pv once for duplicate hashes in one batch", async () => {

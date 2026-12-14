@@ -48,6 +48,7 @@ clusterRoutes.get("/", requireAuth, tenantScope, async (c) => {
       "source",
       "assignee_id",
       "q",
+      "attention",
       "sort",
       "cursor",
     ] as const) {
@@ -178,6 +179,65 @@ clusterRoutes.post("/:cluster_id/split", requireAuth, tenantScope, async (c) => 
       },
     );
     return c.json(output);
+  } catch (error) {
+    if (isActionError(error)) return errorResponse(c, error);
+    throw error;
+  }
+});
+
+/** `POST /v1/clusters/:cluster_id/attribution` (forced L3 pass) */
+clusterRoutes.post(
+  "/:cluster_id/attribution",
+  requireAuth,
+  tenantScope,
+  async (c) => {
+    const actor = c.get("actor");
+    if (actor === undefined) return c.json({ error: "unauthorized" }, 401);
+
+    try {
+      const s = services(c);
+      const output = (await dispatchAction(
+        {
+          db: s.db,
+          services: actionServices(s),
+          passwords: s.passwords,
+          fetchFn: s.fetchFn,
+        },
+        actor,
+        "cluster.runAttribution",
+        { cluster_id: c.req.param("cluster_id") },
+      )) as { enqueued: boolean };
+      return c.json(output, output.enqueued ? 202 : 200);
+    } catch (error) {
+      if (isActionError(error)) return errorResponse(c, error);
+      throw error;
+    }
+  },
+);
+
+/** `POST /v1/clusters/:cluster_id/push` (signed RulePilot handoff) */
+clusterRoutes.post("/:cluster_id/push", requireAuth, tenantScope, async (c) => {
+  const actor = c.get("actor");
+  if (actor === undefined) return c.json({ error: "unauthorized" }, 401);
+
+  try {
+    const idempotencyKey = c.req.header("Idempotency-Key");
+    const s = services(c);
+    const output = await dispatchAction(
+      {
+        db: s.db,
+        services: actionServices(s),
+        passwords: s.passwords,
+        fetchFn: s.fetchFn,
+      },
+      actor,
+      "cluster.pushToRulePilot",
+      {
+        cluster_id: c.req.param("cluster_id"),
+        ...(idempotencyKey === undefined ? {} : { idempotency_key: idempotencyKey }),
+      },
+    );
+    return c.json(output, 202);
   } catch (error) {
     if (isActionError(error)) return errorResponse(c, error);
     throw error;

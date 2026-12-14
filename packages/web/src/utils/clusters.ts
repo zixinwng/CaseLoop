@@ -44,17 +44,75 @@ export type CaseSource = (typeof CASE_SOURCES)[number];
 
 export type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
 
+export interface SuggestedClusterLike {
+  cluster_id: string;
+  title: string;
+  status: ClusterStatus;
+  affected_pv: number;
+  case_count: number;
+}
+
 export interface ClusterLike {
   cluster_id: string;
   title: string;
   status: ClusterStatus;
   signal_bucket: SignalBucket;
   root_cause_category: RootCauseCategory | null;
+  recommendation?: string | null;
+  suggested_merge_cluster_ids?: string[];
+  suggested_merge_clusters?: SuggestedClusterLike[];
   affected_pv: number;
   case_count: number;
   assignee_id: string | null;
   linked_ruleset_version: string | null;
   linked_experiment_id: string | null;
+}
+
+export type ClusterAttentionTab = "pending" | "merge" | "all";
+
+export const ATTENTION_BY_TAB: Record<
+  ClusterAttentionTab,
+  "pending_attribution" | "merge_suggestion" | undefined
+> = {
+  pending: "pending_attribution",
+  merge: "merge_suggestion",
+  all: undefined,
+};
+
+export function attentionTabFromQuery(
+  value: string | undefined,
+): ClusterAttentionTab {
+  if (value === "merge_suggestion") return "merge";
+  if (value === "pending_attribution") return "pending";
+  return value === "handoff_sent" ? "all" : "all";
+}
+
+export function suggestedClusters<T extends ClusterLike>(
+  cluster: T,
+): SuggestedClusterLike[] {
+  return cluster.suggested_merge_clusters ?? [];
+}
+
+export function visibleSuggestionChips<T extends ClusterLike>(
+  cluster: T,
+  limit = 2,
+): { visible: SuggestedClusterLike[]; overflow: number } {
+  const all = suggestedClusters(cluster);
+  return {
+    visible: all.slice(0, limit),
+    overflow: Math.max(0, all.length - limit),
+  };
+}
+
+export function recommendationSummary(
+  cluster: ClusterLike,
+  maxLength = 72,
+): string {
+  const text = (cluster.recommendation ?? "").trim();
+  if (text === "") return "";
+  return text.length <= maxLength
+    ? text
+    : `${text.slice(0, maxLength - 1)}…`;
 }
 
 export interface LinkageBadge {

@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { apiAction } from "../api/actions";
 import { ApiError } from "../api/client";
-import UiButton from "../ui/UiButton.vue";
+import AppButton from "../ui/AppButton.vue";
 import UiCard from "../ui/UiCard.vue";
 import UiInput from "../ui/UiInput.vue";
 import { buildCaseCreateInput, type CaseSeverity } from "../utils/cases";
@@ -192,7 +192,7 @@ async function submit() {
         </p>
 
         <div class="report-form__actions">
-          <UiButton
+          <AppButton
             type="submit"
             :disabled="submitting || query.trim() === ''"
           >
@@ -201,7 +201,7 @@ async function submit() {
                 ? t("page.report.submitting")
                 : t("page.report.submit")
             }}
-          </UiButton>
+          </AppButton>
         </div>
       </form>
       <p class="report-hint">{{ t("page.report.hint") }}</p>

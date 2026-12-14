@@ -5,10 +5,10 @@ import { ApiError, api } from "../../api/client";
 import { useAuthStore } from "../../stores/auth";
 import { useDemoStore } from "../../stores/demo";
 import UiBadge from "../../ui/UiBadge.vue";
-import UiButton from "../../ui/UiButton.vue";
+import AppButton from "../../ui/AppButton.vue";
 import UiCard from "../../ui/UiCard.vue";
 import UiInput from "../../ui/UiInput.vue";
-import UiTable from "../../ui/UiTable.vue";
+import DataTable from "../../ui/DataTable.vue";
 
 interface TokenSummary {
   id: string;
@@ -213,7 +213,7 @@ onMounted(loadTokens);
         <p class="admin-page__subtitle">{{ t("page.tokens.subtitle") }}</p>
       </div>
       <div class="tokens-actions">
-        <UiButton
+        <AppButton
           v-if="canSeeAll"
           variant="secondary"
           :aria-pressed="showAll"
@@ -224,10 +224,10 @@ onMounted(loadTokens);
               ? t("page.tokens.showOwn")
               : t("page.tokens.showAll")
           }}
-        </UiButton>
-        <UiButton variant="secondary" :disabled="loading" @click="loadTokens">
+        </AppButton>
+        <AppButton variant="secondary" :disabled="loading" @click="loadTokens">
           {{ t("page.tokens.reload") }}
-        </UiButton>
+        </AppButton>
       </div>
     </header>
 
@@ -252,7 +252,7 @@ onMounted(loadTokens);
           />
           <p class="field__hint">{{ t("page.tokens.form.scopesHint") }}</p>
         </div>
-        <UiButton
+        <AppButton
           type="submit"
           :disabled="creating || name.trim() === ''"
         >
@@ -261,7 +261,7 @@ onMounted(loadTokens);
               ? t("page.tokens.creating")
               : t("page.tokens.create")
           }}
-        </UiButton>
+        </AppButton>
       </form>
       <p v-if="createErrorKey" class="admin-alert" role="alert">
         {{ t(createErrorKey) }}
@@ -272,7 +272,7 @@ onMounted(loadTokens);
       {{ t(errorKey) }}
     </p>
 
-    <UiTable
+    <DataTable
       :columns="columns"
       :rows="tokens"
       :empty-text="
@@ -316,16 +316,16 @@ onMounted(loadTokens);
         {{ value === null ? t("page.tokens.never") : formatDate(String(value)) }}
       </template>
       <template #cell-actions="{ row }">
-        <UiButton
+        <AppButton
           v-if="!demo.demo"
           variant="danger"
           :disabled="busyId === row.id || row.revokedAt !== null"
           @click="revokeToken(row)"
         >
           {{ t("page.tokens.revoke") }}
-        </UiButton>
+        </AppButton>
       </template>
-    </UiTable>
+    </DataTable>
 
     <Teleport to="body">
       <div v-if="secret" class="modal-backdrop">
@@ -344,14 +344,14 @@ onMounted(loadTokens);
           </p>
           <div class="secret-value">
             <code>{{ secret.value }}</code>
-            <UiButton variant="secondary" @click="copySecret">
+            <AppButton variant="secondary" @click="copySecret">
               {{ copied ? t("page.tokens.copied") : t("page.tokens.copy") }}
-            </UiButton>
+            </AppButton>
           </div>
           <footer class="modal__footer">
-            <UiButton @click="closeSecret">
+            <AppButton @click="closeSecret">
               {{ t("page.tokens.close") }}
-            </UiButton>
+            </AppButton>
           </footer>
         </div>
       </div>

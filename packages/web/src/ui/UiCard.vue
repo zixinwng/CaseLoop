@@ -4,8 +4,11 @@ defineProps<{ title?: string }>();
 
 <template>
   <section class="ui-card">
-    <header v-if="title || $slots.header" class="ui-card__header">
+    <header v-if="title || $slots.header || $slots.actions" class="ui-card__header">
       <slot name="header">{{ title }}</slot>
+      <span v-if="$slots.actions" class="ui-card__actions">
+        <slot name="actions" />
+      </span>
     </header>
     <div class="ui-card__body">
       <slot />

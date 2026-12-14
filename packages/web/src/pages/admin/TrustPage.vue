@@ -6,8 +6,8 @@ import { ApiError } from "../../api/client";
 import { useAuthStore } from "../../stores/auth";
 import { useDemoStore } from "../../stores/demo";
 import UiBadge from "../../ui/UiBadge.vue";
-import UiButton from "../../ui/UiButton.vue";
-import UiTable from "../../ui/UiTable.vue";
+import AppButton from "../../ui/AppButton.vue";
+import DataTable from "../../ui/DataTable.vue";
 
 type Trust = "auto" | "confirm";
 
@@ -103,9 +103,9 @@ onMounted(loadTrust);
         <h1 class="admin-page__title">{{ t("page.trust.title") }}</h1>
         <p class="admin-page__subtitle">{{ t("page.trust.subtitle") }}</p>
       </div>
-      <UiButton variant="secondary" :disabled="loading" @click="loadTrust">
+      <AppButton variant="secondary" :disabled="loading" @click="loadTrust">
         {{ t("page.trust.reload") }}
-      </UiButton>
+      </AppButton>
     </header>
 
     <p v-if="!canEdit" class="admin-hint">
@@ -116,7 +116,7 @@ onMounted(loadTrust);
       {{ t(errorKey) }}
     </p>
 
-    <UiTable
+    <DataTable
       :columns="columns"
       :rows="rows"
       :empty-text="loading ? t('page.trust.loading') : t('page.trust.empty')"
@@ -160,7 +160,7 @@ onMounted(loadTrust);
           </option>
         </select>
       </template>
-    </UiTable>
+    </DataTable>
   </section>
 </template>
 

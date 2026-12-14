@@ -18,7 +18,9 @@ import {
   getClusterAction,
   listClustersAction,
   mergeClustersAction,
+  pushClusterAction,
   reclusterAction,
+  runClusterAttributionAction,
   splitClusterAction,
   updateClusterAction,
 } from "./cluster";
@@ -93,6 +95,8 @@ registerAction(updateClusterAction);
 registerAction(mergeClustersAction);
 registerAction(splitClusterAction);
 registerAction(reclusterAction);
+registerAction(runClusterAttributionAction);
+registerAction(pushClusterAction);
 registerAction(dashboardSummaryAction);
 registerAction(listSisterLinksAction);
 registerAction(createSisterLinkAction);

@@ -5,9 +5,9 @@ import { apiAction } from "../../api/actions";
 import { ApiError } from "../../api/client";
 import { useDemoStore } from "../../stores/demo";
 import UiBadge from "../../ui/UiBadge.vue";
-import UiButton from "../../ui/UiButton.vue";
+import AppButton from "../../ui/AppButton.vue";
 import UiInput from "../../ui/UiInput.vue";
-import UiTable from "../../ui/UiTable.vue";
+import DataTable from "../../ui/DataTable.vue";
 
 type ConnectorType = "generic" | "elasticsearch" | "solr";
 type AuthType = "none" | "header" | "query";
@@ -491,12 +491,12 @@ onMounted(loadConnectors);
         <p class="admin-page__subtitle">{{ t("page.connectors.subtitle") }}</p>
       </div>
       <div class="admin-page__actions">
-        <UiButton variant="secondary" :disabled="loading" @click="loadConnectors">
+        <AppButton variant="secondary" :disabled="loading" @click="loadConnectors">
           {{ t("page.connectors.reload") }}
-        </UiButton>
-        <UiButton v-if="!demo.demo" @click="openCreate">
+        </AppButton>
+        <AppButton v-if="!demo.demo" @click="openCreate">
           {{ t("page.connectors.create") }}
-        </UiButton>
+        </AppButton>
       </div>
     </header>
 
@@ -504,7 +504,7 @@ onMounted(loadConnectors);
       {{ t(errorKey) }}
     </p>
 
-    <UiTable
+    <DataTable
       :columns="columns"
       :rows="connectors"
       :empty-text="
@@ -529,13 +529,13 @@ onMounted(loadConnectors);
       </template>
       <template #cell-actions="{ row }">
         <div class="row-actions">
-          <UiButton v-if="!demo.demo" variant="secondary" @click="openEdit(row)">
+          <AppButton v-if="!demo.demo" variant="secondary" @click="openEdit(row)">
             {{ t("page.connectors.edit") }}
-          </UiButton>
-          <UiButton variant="secondary" @click="openTest(row)">
+          </AppButton>
+          <AppButton variant="secondary" @click="openTest(row)">
             {{ t("page.connectors.testAction") }}
-          </UiButton>
-          <UiButton
+          </AppButton>
+          <AppButton
             v-if="!demo.demo"
             variant="danger"
             :disabled="deletingId !== null"
@@ -546,10 +546,10 @@ onMounted(loadConnectors);
                 ? t("page.connectors.deleting")
                 : t("page.connectors.deleteAction")
             }}
-          </UiButton>
+          </AppButton>
         </div>
       </template>
-    </UiTable>
+    </DataTable>
 
     <Teleport to="body">
       <div v-if="formOpen" class="modal-backdrop" @click.self="closeForm">
@@ -571,9 +571,9 @@ onMounted(loadConnectors);
                   : t("page.connectors.editTitle")
               }}
             </h2>
-            <UiButton variant="ghost" @click="closeForm">
+            <AppButton variant="ghost" @click="closeForm">
               {{ t("page.connectors.close") }}
-            </UiButton>
+            </AppButton>
           </header>
 
           <form class="connector-form" @submit.prevent="submitForm">
@@ -626,7 +626,7 @@ onMounted(loadConnectors);
                 {{ t("page.connectors.form.presets") }}
               </span>
               <div class="preset-actions">
-                <UiButton
+                <AppButton
                   v-for="preset in CONNECTOR_PRESETS"
                   :key="preset.type"
                   variant="secondary"
@@ -634,7 +634,7 @@ onMounted(loadConnectors);
                   @click="applyPreset(preset)"
                 >
                   {{ preset.name }}
-                </UiButton>
+                </AppButton>
               </div>
               <p class="field__hint">
                 {{ t("page.connectors.form.presetHint") }}
@@ -756,14 +756,14 @@ onMounted(loadConnectors);
             </p>
 
             <footer class="modal__footer field--wide">
-              <UiButton
+              <AppButton
                 variant="secondary"
                 :disabled="submitting"
                 @click="closeForm"
               >
                 {{ t("page.connectors.cancel") }}
-              </UiButton>
-              <UiButton
+              </AppButton>
+              <AppButton
                 type="submit"
                 :disabled="
                   submitting ||
@@ -778,7 +778,7 @@ onMounted(loadConnectors);
                       ? t("page.connectors.form.submitCreate")
                       : t("page.connectors.form.submitUpdate")
                 }}
-              </UiButton>
+              </AppButton>
             </footer>
           </form>
         </div>
@@ -793,9 +793,9 @@ onMounted(loadConnectors);
         >
           <header class="modal__header">
             <h2>{{ t("page.connectors.test.title") }}</h2>
-            <UiButton variant="ghost" @click="closeTest">
+            <AppButton variant="ghost" @click="closeTest">
               {{ t("page.connectors.close") }}
-            </UiButton>
+            </AppButton>
           </header>
           <p v-if="testingConnector" class="modal__subtitle">
             {{ testingConnector.name }} · {{ testingConnector.endpoint }}
@@ -813,7 +813,7 @@ onMounted(loadConnectors);
                 :disabled="testRunning"
               />
             </div>
-            <UiButton
+            <AppButton
               type="submit"
               :disabled="testRunning || testQuery.trim() === ''"
             >
@@ -822,7 +822,7 @@ onMounted(loadConnectors);
                   ? t("page.connectors.test.running")
                   : t("page.connectors.test.run")
               }}
-            </UiButton>
+            </AppButton>
           </form>
 
           <p v-if="testErrorKey" class="admin-alert" role="alert">
@@ -871,9 +871,9 @@ onMounted(loadConnectors);
           </div>
 
           <footer class="modal__footer">
-            <UiButton @click="closeTest">
+            <AppButton @click="closeTest">
               {{ t("page.connectors.test.close") }}
-            </UiButton>
+            </AppButton>
           </footer>
         </div>
       </div>

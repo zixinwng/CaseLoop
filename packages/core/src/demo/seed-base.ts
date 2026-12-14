@@ -7,6 +7,7 @@ import {
   playbooks,
   searchConnectors,
   setupState,
+  sisterLinks,
   tenants,
   users,
   type LlmPurpose,
@@ -196,10 +197,16 @@ export async function seedDemoBase(
       .onConflictDoNothing(),
   ]);
 
+  const rulePilotSecret = await encryptCredential(
+    key,
+    "demo-rulepilot-secret",
+  );
+
   await db.unitOfWork((tx) => [
     tx.delete(playbooks).where(eq(playbooks.tenantId, DEMO_TENANT_ID)),
     tx.delete(llmProviders).where(eq(llmProviders.tenantId, DEMO_TENANT_ID)),
     tx.delete(searchConnectors).where(eq(searchConnectors.tenantId, DEMO_TENANT_ID)),
+    tx.delete(sisterLinks).where(eq(sisterLinks.tenantId, DEMO_TENANT_ID)),
   ]);
 
   await db.unitOfWork((tx) => [
@@ -233,5 +240,15 @@ export async function seedDemoBase(
         enabled: true,
       }),
     ),
+    tx.insert(sisterLinks).values({
+      id: "demo-link-rulepilot",
+      tenantId: DEMO_TENANT_ID,
+      type: "rulepilot",
+      name: "演示 RulePilot（内置）",
+      endpoint: `${baseUrl}/api/demo/rulepilot`,
+      tokenEncrypted: rulePilotSecret,
+      configJson: JSON.stringify({ demo: true }),
+      enabled: true,
+    }),
   ]);
 }

@@ -174,6 +174,9 @@ export function createClient(options: ClientOptions): CaseLoopClient {
       merge: (input) => request("cluster.merge", input),
       split: (input) => request("cluster.split", input),
       recluster: (input) => request("cluster.recluster", input),
+      runAttribution: (input) => request("cluster.runAttribution", input),
+      pushToRulePilot: (input) =>
+        request("cluster.pushToRulePilot", input),
     },
     dashboard: {
       summary: () => request("dashboard.summary", {}),

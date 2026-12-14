@@ -5,6 +5,8 @@ import {
   isReadOnly,
   linkageBadges,
   mergeTarget,
+  recommendationSummary,
+  visibleSuggestionChips,
   sortClustersByAffectedPv,
   toggleClusterSelection,
   type ClusterLike,
@@ -121,5 +123,33 @@ describe("cluster helpers", () => {
       { kind: "ruleset", value: "rp-main-v12" },
       { kind: "experiment", value: "exp_101" },
     ]);
+  });
+});
+
+describe("AI suggestion helpers", () => {
+  it("renders at most two suggestion chips and an overflow count", () => {
+    const row = cluster("clu_a", 10, {
+      suggested_merge_clusters: [
+        { cluster_id: "clu_b", title: "B", status: "open", affected_pv: 1, case_count: 1 },
+        { cluster_id: "clu_c", title: "C", status: "open", affected_pv: 1, case_count: 1 },
+        { cluster_id: "clu_d", title: "D", status: "open", affected_pv: 1, case_count: 1 },
+      ],
+    });
+    const chips = visibleSuggestionChips(row);
+    expect(chips.visible.map((chip) => chip.cluster_id)).toEqual([
+      "clu_b",
+      "clu_c",
+    ]);
+    expect(chips.overflow).toBe(1);
+  });
+
+  it("truncates long recommendations and keeps empty text empty", () => {
+    expect(recommendationSummary(cluster("clu_a", 1))).toBe("");
+    expect(
+      recommendationSummary(
+        cluster("clu_a", 1, { recommendation: "x".repeat(100) }),
+        10,
+      ),
+    ).toBe("xxxxxxxxx…");
   });
 });

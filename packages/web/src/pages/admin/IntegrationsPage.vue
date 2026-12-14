@@ -5,10 +5,10 @@ import { RouterLink } from "vue-router";
 import { apiAction } from "../../api/actions";
 import { ApiError } from "../../api/client";
 import UiBadge from "../../ui/UiBadge.vue";
-import UiButton from "../../ui/UiButton.vue";
+import AppButton from "../../ui/AppButton.vue";
 import UiCard from "../../ui/UiCard.vue";
 import UiInput from "../../ui/UiInput.vue";
-import UiTable from "../../ui/UiTable.vue";
+import DataTable from "../../ui/DataTable.vue";
 
 type LinkType = "queryjudge" | "rulepilot" | "trafficlab";
 
@@ -290,9 +290,9 @@ onMounted(loadLinks);
         <p class="admin-page__subtitle">{{ t("page.integrations.subtitle") }}</p>
       </div>
       <div class="admin-page__actions">
-        <UiButton variant="secondary" :disabled="loading" @click="loadLinks">
+        <AppButton variant="secondary" :disabled="loading" @click="loadLinks">
           {{ t("page.integrations.reload") }}
-        </UiButton>
+        </AppButton>
       </div>
     </header>
 
@@ -302,7 +302,7 @@ onMounted(loadLinks);
     <p v-if="noticeKey" class="admin-notice" role="status">{{ t(noticeKey) }}</p>
 
     <div class="type-actions">
-      <UiButton
+      <AppButton
         v-for="type in LINK_TYPES"
         :key="type"
         variant="secondary"
@@ -310,10 +310,10 @@ onMounted(loadLinks);
         @click="openCreate(type)"
       >
         {{ t("page.integrations.createFor", { type: typeLabel(type) }) }}
-      </UiButton>
+      </AppButton>
     </div>
 
-    <UiTable
+    <DataTable
       :columns="columns"
       :rows="links"
       :empty-text="loading ? t('page.integrations.loading') : t('page.integrations.empty')"
@@ -347,10 +347,10 @@ onMounted(loadLinks);
       </template>
       <template #cell-actions="{ row }">
         <div class="row-actions">
-          <UiButton variant="secondary" @click="openEdit(row as unknown as SisterLink)">
+          <AppButton variant="secondary" @click="openEdit(row as unknown as SisterLink)">
             {{ t("page.integrations.edit") }}
-          </UiButton>
-          <UiButton
+          </AppButton>
+          <AppButton
             variant="danger"
             :disabled="deletingId !== null"
             @click="deleteLink(row as unknown as SisterLink)"
@@ -360,10 +360,10 @@ onMounted(loadLinks);
                 ? t("page.integrations.deleting")
                 : t("page.integrations.delete")
             }}
-          </UiButton>
+          </AppButton>
         </div>
       </template>
-    </UiTable>
+    </DataTable>
 
     <UiCard :title="t('page.integrations.ingestToken.title')">
       <p class="admin-hint">{{ t("page.integrations.ingestToken.subtitle") }}</p>
@@ -373,7 +373,7 @@ onMounted(loadLinks);
           :placeholder="t('page.integrations.ingestToken.namePlaceholder')"
           :disabled="creatingToken"
         />
-        <UiButton
+        <AppButton
           :disabled="creatingToken || tokenName.trim() === ''"
           @click="createIngestToken"
         >
@@ -382,19 +382,19 @@ onMounted(loadLinks);
               ? t("page.integrations.ingestToken.creating")
               : t("page.integrations.ingestToken.create")
           }}
-        </UiButton>
+        </AppButton>
       </div>
       <div v-if="createdToken" class="token-secret" role="status">
         <p class="admin-hint">{{ t("page.integrations.ingestToken.onceHint") }}</p>
         <code class="token-value">{{ createdToken.token }}</code>
         <div class="token-form">
-          <UiButton variant="secondary" @click="copyToken">
+          <AppButton variant="secondary" @click="copyToken">
             {{
               copied
                 ? t("page.integrations.ingestToken.copied")
                 : t("page.integrations.ingestToken.copy")
             }}
-          </UiButton>
+          </AppButton>
           <RouterLink class="manage-link" :to="{ name: 'admin-tokens' }">
             {{ t("page.integrations.ingestToken.manage") }}
           </RouterLink>
@@ -419,9 +419,9 @@ onMounted(loadLinks);
                   : t("page.integrations.editTitle")
               }}
             </h2>
-            <UiButton variant="ghost" @click="closeForm">
+            <AppButton variant="ghost" @click="closeForm">
               {{ t("page.integrations.close") }}
-            </UiButton>
+            </AppButton>
           </header>
 
           <form class="link-form" @submit.prevent="submitForm">
@@ -519,16 +519,16 @@ onMounted(loadLinks);
             </p>
 
             <footer class="modal__footer field--wide">
-              <UiButton variant="secondary" :disabled="submitting" @click="closeForm">
+              <AppButton variant="secondary" :disabled="submitting" @click="closeForm">
                 {{ t("page.integrations.cancel") }}
-              </UiButton>
-              <UiButton type="submit" :disabled="submitting || form.name.trim() === ''">
+              </AppButton>
+              <AppButton type="submit" :disabled="submitting || form.name.trim() === ''">
                 {{
                   submitting
                     ? t("page.integrations.form.saving")
                     : t("page.integrations.form.save")
                 }}
-              </UiButton>
+              </AppButton>
             </footer>
           </form>
         </div>

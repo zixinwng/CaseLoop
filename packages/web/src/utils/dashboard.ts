@@ -39,6 +39,45 @@ export interface GovernanceSummary {
   root_cause_distribution: Record<RootCauseCategory, number>;
   source_distribution: Record<CaseSource, number>;
   pending_verification: number;
+  pending_attribution_clusters: number;
+  merge_suggestion_clusters: number;
+  handoff_sent_clusters: number;
+}
+
+export type AttentionKey =
+  | "pendingAttribution"
+  | "mergeSuggestion"
+  | "handoffSent";
+
+export interface AttentionTile {
+  key: AttentionKey;
+  labelKey: string;
+  attention: "pending_attribution" | "merge_suggestion" | "handoff_sent";
+  value: number;
+}
+
+/** Three AI attention queues; each links to `/clusters?attention=...`. */
+export function attentionTiles(summary: GovernanceSummary): AttentionTile[] {
+  return [
+    {
+      key: "pendingAttribution",
+      labelKey: "page.dashboard.attention.pendingAttribution",
+      attention: "pending_attribution",
+      value: summary.pending_attribution_clusters,
+    },
+    {
+      key: "mergeSuggestion",
+      labelKey: "page.dashboard.attention.mergeSuggestion",
+      attention: "merge_suggestion",
+      value: summary.merge_suggestion_clusters,
+    },
+    {
+      key: "handoffSent",
+      labelKey: "page.dashboard.attention.handoffSent",
+      attention: "handoff_sent",
+      value: summary.handoff_sent_clusters,
+    },
+  ];
 }
 
 export type TileKey =

@@ -63,7 +63,7 @@ describe("seedDemoCases", () => {
     }
 
     expect((await db.select().from(snapshots)).length).toBeGreaterThanOrEqual(20);
-    expect(await db.select().from(problemClusters)).toHaveLength(2);
+    expect(await db.select().from(problemClusters)).toHaveLength(4);
   });
 
   it("keeps the timeline chronological and links cluster members", async () => {
@@ -75,7 +75,7 @@ describe("seedDemoCases", () => {
     const allEvents = await db.select().from(caseEvents);
     const clusters = await db.select().from(problemClusters);
     const members = allCases.filter((row) => row.clusterId !== null);
-    expect(members).toHaveLength(4);
+    expect(members).toHaveLength(8);
 
     for (const row of allCases) {
       const latest = Math.max(

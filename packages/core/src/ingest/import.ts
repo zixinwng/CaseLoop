@@ -44,6 +44,8 @@ export interface ImportResult {
   invalid: number;
   created: number;
   deduplicated: number;
+  /** Optional additive field: closed cases reopened as recurrences. */
+  reopened?: number;
   issues: ImportIssue[];
   cluster_ids: string[];
   batch_id: string;
@@ -428,6 +430,7 @@ export async function importCases(
     invalid: parsed.invalid,
     created: result.ingested,
     deduplicated: result.deduplicated,
+    ...(result.reopened === undefined ? {} : { reopened: result.reopened }),
     issues: parsed.issues,
     cluster_ids: result.cluster_ids,
     batch_id: batchId,

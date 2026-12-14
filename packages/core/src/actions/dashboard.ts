@@ -1,14 +1,16 @@
-import { eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   CASE_SOURCES,
   CLUSTER_ROOT_CAUSE_CATEGORIES,
   cases,
+  clusterHandoffs,
   problemClusters,
   type CaseSource,
   type ClusterRootCauseCategory,
   type ClusterStatus,
 } from "../db/schema";
+import { resolveSuggestionsFor } from "../cluster/suggestions";
 import { defineAction } from "./types";
 import { clusterReadPermission } from "./cluster";
 
@@ -20,6 +22,9 @@ export interface DashboardSummary {
   root_cause_distribution: Record<ClusterRootCauseCategory, number>;
   source_distribution: Record<CaseSource, number>;
   pending_verification: number;
+  pending_attribution_clusters: number;
+  merge_suggestion_clusters: number;
+  handoff_sent_clusters: number;
 }
 
 const CLUSTER_STATUS_KEYS = [
@@ -102,6 +107,72 @@ export const dashboardSummaryAction = defineAction<
     const pendingVerification =
       clustersByStatus.fixing + clustersByStatus.verified;
 
+    const [pendingAttribution] = await ctx.db
+      .select({ count: sql<number>`count(*)` })
+      .from(problemClusters)
+      .where(
+        and(
+          eq(problemClusters.tenantId, tenantId),
+          eq(problemClusters.status, "open"),
+          sql`${problemClusters.rootCauseCategory} IS NOT NULL`,
+        ),
+      );
+
+    const suggestionCandidates = await ctx.db
+      .select({
+        id: problemClusters.id,
+        suggestedMergeClusterIdsJson:
+          problemClusters.suggestedMergeClusterIdsJson,
+      })
+      .from(problemClusters)
+      .where(
+        and(
+          eq(problemClusters.tenantId, tenantId),
+          sql`${problemClusters.status} <> 'closed'`,
+          sql`${problemClusters.suggestedMergeClusterIdsJson} IS NOT NULL`,
+          sql`${problemClusters.suggestedMergeClusterIdsJson} <> '[]'`,
+        ),
+      );
+    const resolved = await resolveSuggestionsFor(
+      ctx.db,
+      tenantId,
+      suggestionCandidates,
+    );
+    const mergeSuggestions = [...resolved.values()].filter(
+      (entry) => entry.ids.length > 0,
+    ).length;
+
+    const handoffRows = await ctx.db
+      .select({
+        clusterId: clusterHandoffs.clusterId,
+        status: clusterHandoffs.status,
+      })
+      .from(clusterHandoffs)
+      .where(eq(clusterHandoffs.tenantId, tenantId))
+      .orderBy(desc(clusterHandoffs.createdAt), sql`rowid desc`);
+    const latestHandoff = new Map<string, "sent" | "failed">();
+    for (const handoff of handoffRows) {
+      if (!latestHandoff.has(handoff.clusterId)) {
+        latestHandoff.set(handoff.clusterId, handoff.status);
+      }
+    }
+    const sentIds = [...latestHandoff.entries()]
+      .filter(([, status]) => status === "sent")
+      .map(([id]) => id);
+    const sentClusters =
+      sentIds.length === 0
+        ? []
+        : await ctx.db
+            .select({ id: problemClusters.id })
+            .from(problemClusters)
+            .where(
+              and(
+                eq(problemClusters.tenantId, tenantId),
+                inArray(problemClusters.id, sentIds),
+                sql`${problemClusters.linkedRulesetVersion} IS NULL`,
+              ),
+            );
+
     return {
       open_clusters: clustersByStatus.open,
       total_affected_pv: totalAffectedPv,
@@ -109,6 +180,9 @@ export const dashboardSummaryAction = defineAction<
       root_cause_distribution: rootCauseDistribution,
       source_distribution: sourceDistribution,
       pending_verification: pendingVerification,
+      pending_attribution_clusters: Number(pendingAttribution?.count ?? 0),
+      merge_suggestion_clusters: mergeSuggestions,
+      handoff_sent_clusters: sentClusters.length,
     };
   },
 });

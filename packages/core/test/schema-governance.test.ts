@@ -16,7 +16,12 @@ const REMOVED_TABLES = [
   "regression_runs",
   "qj_integrations",
 ];
-const NEW_TABLES = ["problem_clusters", "webhook_deliveries", "sister_links"];
+const NEW_TABLES = [
+  "problem_clusters",
+  "webhook_deliveries",
+  "sister_links",
+  "cluster_handoffs",
+];
 
 function tableNames(sqlite: Database.Database): string[] {
   return sqlite
@@ -60,10 +65,31 @@ describe("governance schema", () => {
     }
     expect(byName.get("query_hash")?.notnull).toBe(1);
 
+    const clusterColumns = (
+      sqlite.pragma("table_info('problem_clusters')") as { name: string }[]
+    ).map((column) => column.name);
+    expect(clusterColumns).toContain("recommendation");
+    expect(clusterColumns).toContain("suggested_merge_cluster_ids_json");
+
+    const handoffColumns = (
+      sqlite.pragma("table_info('cluster_handoffs')") as { name: string }[]
+    ).map((column) => column.name);
+    for (const column of [
+      "tenant_id",
+      "cluster_id",
+      "idempotency_key",
+      "delivery_id",
+      "status",
+      "request_hash",
+    ]) {
+      expect(handoffColumns).toContain(column);
+    }
+
     const indexCount = (table: string) =>
       (sqlite.pragma(`index_list('${table}')`) as unknown[]).length;
     expect(indexCount("cases")).toBeGreaterThanOrEqual(8);
     expect(indexCount("problem_clusters")).toBeGreaterThanOrEqual(5);
+    expect(indexCount("cluster_handoffs")).toBeGreaterThanOrEqual(3);
   });
 
   it("collapses the source, status, snapshot-trigger and LLM-purpose enums", () => {

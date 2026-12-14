@@ -34,3 +34,11 @@ describe("buildClusterListQuery", () => {
     expect(query).toBe("?limit=50");
   });
 });
+
+describe("attention filter", () => {
+  it("serialises the AI attention queue", () => {
+    expect(buildClusterListQuery({ attention: "merge_suggestion" })).toBe(
+      "?attention=merge_suggestion",
+    );
+  });
+});

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
-import UiButton from "../ui/UiButton.vue";
+import AppButton from "../ui/AppButton.vue";
 import UiCard from "../ui/UiCard.vue";
 
 const { t } = useI18n();
@@ -12,7 +12,7 @@ const router = useRouter();
   <main class="forbidden-page">
     <UiCard class="forbidden-card" :title="t('page.403.title')">
       <p class="forbidden-description">{{ t("page.403.description") }}</p>
-      <UiButton @click="router.push('/dashboard')">{{ t("page.403.backHome") }}</UiButton>
+      <AppButton @click="router.push('/dashboard')">{{ t("page.403.backHome") }}</AppButton>
     </UiCard>
   </main>
 </template>

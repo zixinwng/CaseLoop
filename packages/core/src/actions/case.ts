@@ -26,6 +26,7 @@ import {
   recomputeCluster,
 } from "../cluster/assignment";
 import { computeQueryHash } from "../domain/query-hash";
+import { reopenClosedCaseForHash } from "../ingest/reopen";
 import {
   assertActiveAssignee,
   experimentIdSchema,
@@ -289,7 +290,6 @@ export async function createCaseCore(
       SELECT 1 FROM cases
       WHERE tenant_id = ${actor.tenantId}
         AND query_hash = ${queryHash}
-        AND status <> 'closed'
     )
   `);
 
@@ -313,6 +313,49 @@ export async function createCaseCore(
 
   const existing = await findOpenCaseByHash(db, actor.tenantId, queryHash);
   if (existing === undefined) {
+    // Only a closed case matches: reopen it as a recurrence instead of
+    // creating a duplicate problem.
+    const reopened = await reopenClosedCaseForHash(db, actor.tenantId, {
+      queryHash,
+      query: input.query,
+      source: input.source,
+      ...(input.signalType === undefined
+        ? {}
+        : { signalType: input.signalType }),
+      severity: input.severity ?? "medium",
+      affectedPv: input.affectedPv ?? 0,
+      ...(input.title === undefined ? {} : { title: input.title }),
+      ...(input.description === undefined
+        ? {}
+        : { description: input.description }),
+      tags: input.symptomTags ?? [],
+      reasons: input.reasons ?? [],
+      ...(input.experimentId === undefined
+        ? {}
+        : { experimentId: input.experimentId }),
+      ...(input.variantKey === undefined
+        ? {}
+        : { variantKey: input.variantKey }),
+      ...(input.sourceRoundId === undefined
+        ? {}
+        : { roundId: input.sourceRoundId }),
+    });
+    if (reopened !== null) {
+      const row = await findCase(db, actor.tenantId, reopened.caseId);
+      if (row !== undefined) {
+        const clusterId = await assignCluster(
+          row.id,
+          row.query,
+          row.signalType,
+        );
+        const dto = serializeCase(row);
+        return {
+          case: clusterId === null ? dto : { ...dto, clusterId },
+          deduped: true,
+        };
+      }
+    }
+
     // The matching open case closed between the conditional insert and this
     // read; the caller's case is genuinely new.
     const now = new Date();

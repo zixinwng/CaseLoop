@@ -1,4 +1,7 @@
-/* Design tokens aligned with QueryJudge's visual language.
+/* CaseLoop token layer, imported AFTER ../ui-kit/tokens.css.
+ * The shared baseline owns the default palette; this file pins CaseLoop's
+ * Cyan-Blue brand accent (#0E7490 / #22D3EE) and keeps the local token names
+ * that product tests and legacy styles still rely on.
  * Light is the default; html.dark overrides. Product-specific legacy names
  * live in compat.css. */
 :root {

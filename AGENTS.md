@@ -16,6 +16,7 @@
   - `packages/server`：Node.js + better-sqlite3 本地/自托管宿主
   - `packages/web`：Vue 3 前端工作台（`/dashboard`、`/cases`、`/cases/:id`、`/clusters`、`/clusters/:id`、`/report`、`/admin/integrations`、`/admin/llm-providers` 等；旧 `/admin/qj-integration` 重定向到 `/admin/integrations`）
   - `packages/web/src/ui`：QJ 对齐令牌（4/6/8px 圆角、青蓝 `#0E7490`/`#22D3EE`、冷灰画布）与共享原语 `PageHeader` / `FilterBar` / `DataTable` / `AppButton` / `EmptyState` / `ErrorState` / `AppSkeleton` / `BrandLockup`；旧 `UiButton` / `UiTable` 已删除
+  - `packages/web/src/ui-kit`：由 `../_shared/ui-kit/` 同步生成（`AppShell` / `DemoStatusChip` / 共享原语与 `tokens.css`、`shell.css`）。**严禁直接编辑该目录**；修改需回到 `_shared/ui-kit/` 后运行 `node ../_shared/sync-ui-kit.mjs --target <worktree-root>`，品牌色只在 `packages/web/src/ui/tokens.css` 覆盖
   - `packages/web/src/utils/ui.ts`：表格状态机（加载/错误/空/行互斥）、移动断点与分页纯函数
   - `packages/web/src/utils`：工作台纯函数（簇排序/筛选/合并选择、Case 更新与导入校验、治理指标映射），组件测试以这些模块为主
   - `packages/api-client` / `packages/cli` / `packages/mcp`：HTTP 客户端、`cl` CLI 与 `caseloop-mcp` 服务

@@ -6,58 +6,72 @@ const source = readFileSync(
   resolve(process.cwd(), "src/layouts/AppLayout.vue"),
   "utf8",
 );
+const sharedShell = readFileSync(
+  resolve(process.cwd(), "src/ui-kit/AppShell.vue"),
+  "utf8",
+);
+const sharedChip = readFileSync(
+  resolve(process.cwd(), "src/ui-kit/DemoStatusChip.vue"),
+  "utf8",
+);
 
-describe("application shell contract", () => {
-  it("uses the QueryJudge shell: BrandLockup, 56px header, grouped 220px sidebar", () => {
-    expect(source).toContain("BrandLockup");
+describe("shared shell integration", () => {
+  it("delegates layout structure to the shared AppShell", () => {
+    expect(source).toContain('from "../ui-kit"');
+    expect(source).toContain("<AppShell");
+    expect(source).toContain(':nav-sections="navSections"');
+    expect(source).toContain(':active-path="route.path"');
+    expect(source).toContain('@navigate="(to) => router.push(to)"');
+  });
+
+  it("keeps the grouped navigation and maps the pending badge onto /clusters", () => {
     expect(source).toContain("layout.groups.run");
     expect(source).toContain("layout.groups.assets");
     expect(source).toContain("layout.groups.ai");
     expect(source).toContain("layout.groups.settings");
-    expect(source).toContain("var(--shell-header)");
-    expect(source).toContain("var(--shell-aside)");
-    expect(source).toContain("inset 2px 0 0 var(--accent)");
+    expect(source).toContain("pendingAttribution");
+    expect(source).toContain('item.to === "/clusters"');
+    expect(source).toContain("badge");
   });
 
-  it("exposes a focus-contained mobile drawer and the pending badge", () => {
-    expect(source).toContain("app-drawer-overlay");
-    expect(source).toContain("aria-expanded");
-    expect(source).toContain('event.key === "Escape"');
-    expect(source).toContain("pendingAttribution");
-    expect(source).toContain("app-nav__badge");
+  it("fills the brand, header-actions and header-user slots", () => {
+    expect(source).toContain('<template #brand>');
+    expect(source).toContain("<RouterLink");
+    expect(source).toContain('to="/dashboard"');
+    expect(source).toContain("BrandLockup");
+    expect(source).toContain('<template #header-actions>');
+    expect(source).toContain("ThemeToggle");
+    expect(source).toContain("layout.tokens");
+    expect(source).toContain('<template #header-user>');
+    expect(source).toContain('class="user-menu"');
+    expect(source).toContain("layout.logout");
   });
 
   it("hides write entry points from viewers", () => {
     expect(source).toContain("const canWrite = computed");
-    expect(source).toContain('auth.role === "tenant_admin" || auth.role === "member"');
+    expect(source).toContain(
+      'auth.role === "tenant_admin" || auth.role === "member"',
+    );
     expect(source).toContain('v-if="canWrite"');
   });
 });
 
-describe("demo banner contract", () => {
-  it("renders the RulePilot banner structure with a labelled action", () => {
-    expect(source).toContain('class="demo-banner__title"');
-    expect(source).toContain('{{ t("layout.demo.title") }}');
-    expect(source).toContain('{{ t("layout.demo.banner") }}');
-    expect(source).toContain('class="demo-banner__action"');
-    expect(source).toContain('<RouterLink class="demo-banner__action" to="/">');
-    expect(source).toContain('{{ t("layout.demo.back") }}');
+describe("subtle demo mode indicator", () => {
+  it("passes demo copy to the shared shell and removes the old banner", () => {
+    expect(source).toContain(':demo-mode="demoStore.demo"');
+    expect(source).toContain(":demo-title=\"t('demo.bannerTitle')\"");
+    expect(source).toContain(":demo-body=\"t('demo.bannerBody')\"");
+    expect(source).toContain(":demo-exit-label=\"t('demo.bannerAction')\"");
+    expect(source).toContain('@demo-exit="router.push(\'/\')"');
+    expect(source).not.toContain("demo-banner");
   });
 
-  it("uses the accent card styling instead of a warning strip", () => {
-    expect(source).toContain("margin: var(--space-4) var(--page-pad) 0;");
-    expect(source).toContain("padding: 10px 16px;");
-    expect(source).toContain("border: 1px solid var(--accent);");
-    expect(source).toContain("border-radius: var(--radius-md);");
-    expect(source).toContain("background: var(--accent-soft);");
-    expect(source).toContain("font-size: 13px;");
-    expect(source).toContain("flex-wrap: wrap;");
-    expect(source).not.toContain("var(--warning-soft)");
-  });
-
-  it("styles the action as a button, not an underlined text link", () => {
-    expect(source).toContain("margin-left: auto;");
-    expect(source).toContain("text-decoration: none;");
-    expect(source).not.toContain("text-decoration: underline;");
+  it("renders DemoStatusChip in the header top-right via AppShell", () => {
+    expect(sharedShell).toContain("DemoStatusChip");
+    expect(sharedShell).toContain('v-if="props.demoMode"');
+    expect(sharedChip).toContain('data-test="demo-status-chip"');
+    expect(sharedChip).toContain('data-test="demo-status-trigger"');
+    expect(sharedChip).toContain('data-test="demo-status-popover"');
+    expect(sharedChip).toContain('data-test="demo-status-exit"');
   });
 });

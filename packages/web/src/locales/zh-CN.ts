@@ -3,6 +3,11 @@ export default {
     toLight: "切换到浅色模式",
     toDark: "切换到深色模式",
   },
+  demo: {
+    bannerTitle: "演示模式",
+    bannerBody: "当前为演示数据，将定时重置，部分操作已受限。",
+    bannerAction: "返回介绍页",
+  },
   layout: {
     appName: "CaseLoop",
     nav: {

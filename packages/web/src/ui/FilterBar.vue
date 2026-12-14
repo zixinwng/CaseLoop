@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import { FilterBar as SharedFilterBar } from "../ui-kit";
 
 withDefaults(
   defineProps<{
@@ -27,49 +28,44 @@ const open = ref(false);
 </script>
 
 <template>
-  <section class="filter-bar" :class="{ 'filter-bar--open': open }">
-    <div class="filter-bar__row">
-      <input
-        class="filter-bar__search"
-        type="search"
-        :value="search"
-        :placeholder="searchPlaceholder"
-        :aria-label="searchPlaceholder"
-        @input="emit('update:search', ($event.target as HTMLInputElement).value)"
-      />
-      <button
-        type="button"
-        class="filter-bar__toggle"
-        :aria-expanded="open"
-        @click="open = !open"
-      >
-        筛选<span v-if="activeCount > 0" class="filter-bar__count">{{ activeCount }}</span>
-      </button>
-      <div class="filter-bar__controls">
-        <slot />
-      </div>
-      <button
-        type="button"
-        class="filter-bar__reset"
-        :disabled="loading"
-        @click="emit('reset')"
-      >
-        {{ resetLabel }}
-      </button>
+  <SharedFilterBar
+    class="filter-bar"
+    :applied-count="activeCount"
+    :reset-label="resetLabel"
+    @reset="emit('reset')"
+  >
+    <input
+      class="filter-bar__search"
+      type="search"
+      :value="search"
+      :placeholder="searchPlaceholder"
+      :aria-label="searchPlaceholder"
+      @input="emit('update:search', ($event.target as HTMLInputElement).value)"
+    />
+    <button
+      type="button"
+      class="filter-bar__toggle"
+      :aria-expanded="open"
+      :disabled="loading"
+      @click="open = !open"
+    >
+      筛选<span v-if="activeCount > 0" class="filter-bar__count">{{ activeCount }}</span>
+    </button>
+    <div
+      class="filter-bar__controls"
+      :class="{ 'filter-bar__controls--open': open }"
+    >
+      <slot />
     </div>
-  </section>
+    <template v-if="$slots.actions" #actions>
+      <slot name="actions" />
+    </template>
+  </SharedFilterBar>
 </template>
 
 <style scoped>
 .filter-bar {
   margin-bottom: 1rem;
-}
-
-.filter-bar__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
 }
 
 .filter-bar__search {
@@ -85,8 +81,7 @@ const open = ref(false);
 }
 
 .filter-bar__search:focus-visible,
-.filter-bar__toggle:focus-visible,
-.filter-bar__reset:focus-visible {
+.filter-bar__toggle:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
@@ -119,24 +114,12 @@ const open = ref(false);
   gap: 0.5rem;
 }
 
-.filter-bar__reset {
-  min-height: var(--tap-min);
-  padding: 0 0.7rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.filter-bar__reset:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
 @media (max-width: 639px) {
+  .filter-bar__search {
+    width: 100%;
+    min-width: 0;
+  }
+
   .filter-bar__toggle {
     display: inline-flex;
     align-items: center;
@@ -147,7 +130,7 @@ const open = ref(false);
     width: 100%;
   }
 
-  .filter-bar--open .filter-bar__controls {
+  .filter-bar__controls--open {
     display: flex;
   }
 }

@@ -1,0 +1,19 @@
+{
+  "source": "_shared/ui-kit",
+  "notice": "GENERATED FROM _shared/ui-kit — DO NOT EDIT IN SUBPROJECT",
+  "files": {
+    "AppShell.vue": "491c7a0795b9ce36d6ee0f7202d064f99bee923b97596968be9a249d1e8ec5c3",
+    "AppSkeleton.vue": "9ef044874fee7aba72b75239e27981b2868f67f5dd6c64214f3c62c5f962c3ef",
+    "DemoStatusChip.vue": "8b26f907521ab0329b9ee14f27c98423a2bab25686c2575030b98ca88daa7b6c",
+    "EmptyState.vue": "d2a3f695d7d050d3ee84418de00c7778ee8b0fc1a1417ec19056e3de88044933",
+    "ErrorState.vue": "cf28c94eaa8c48fcf6fc02ae0f673fffa347bc88f66e3b75dbcd168e8dae594d",
+    "FilterBar.vue": "fe455436289b584e479f0eb4f665d46ab1ec6afdf0c83c1f6afda06794a0c266",
+    "PageHeader.vue": "748b8cd67d7ac7fabb083ef2c76eddf4df2d0919835d83105b0c81dbbdec9b38",
+    "StatusBadge.vue": "b77a63c04f372342656ea13b5d837a8a942ebf7a59e82392240bac1834abe986",
+    "copy.ts": "bf57a5064ed4812838b9ad29c980e94cd10303bda214e96f2b2e7a3fac9ab806",
+    "index.ts": "7768d99534b6892938850a1b4413b1e8e58c97a53b7bb605a81d128fdaae70b4",
+    "shell.css": "16f3c6b46077b978746f438c27aef95b504084be0e4d398271d836d2cd05093b",
+    "tokens.css": "2b6f249cefe3892abad17a3cda29e440c0465899d41f22fe2493c6dc26310874",
+    "types.ts": "67e706c5d0632d97a86939337d98e72a0b4103c5b88e030651b17f523e1e29d5"
+  }
+}

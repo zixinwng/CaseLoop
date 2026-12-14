@@ -1,4 +1,6 @@
 import "./ui/fonts.css";
+import "./ui-kit/tokens.css";
+import "./ui-kit/shell.css";
 import "./ui/tokens.css";
 import "./ui/base.css";
 import "./ui/compat.css";

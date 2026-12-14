@@ -263,8 +263,11 @@ async function logout() {
     </header>
 
     <div v-if="demoStore.demo" class="demo-banner" role="status">
+      <span class="demo-banner__title">{{ t("layout.demo.title") }}</span>
       <span>{{ t("layout.demo.banner") }}</span>
-      <RouterLink to="/">{{ t("layout.demo.back") }}</RouterLink>
+      <RouterLink class="demo-banner__action" to="/">
+        {{ t("layout.demo.back") }}
+      </RouterLink>
     </div>
 
     <div class="app-body">
@@ -421,20 +424,36 @@ async function logout() {
 .demo-banner {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.5rem var(--page-pad);
-  border-bottom: 1px solid var(--line);
-  background: var(--warning-soft);
-  color: var(--warning-on-tint);
-  font-size: 0.8rem;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: var(--space-4) var(--page-pad) 0;
+  padding: 10px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 13px;
 }
 
-.demo-banner a {
-  color: inherit;
+.demo-banner__title {
+  font-weight: 700;
+}
+
+.demo-banner__action {
+  margin-left: auto;
+  padding: 4px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--accent-on-tint);
+  font-size: 12px;
   font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.demo-banner__action:hover {
+  background: var(--surface);
 }
 
 .app-body {

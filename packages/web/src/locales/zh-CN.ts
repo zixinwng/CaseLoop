@@ -37,7 +37,8 @@ export default {
       viewer: "只读成员",
     },
     demo: {
-      banner: "演示环境 · 数据每日 03:47（UTC）重置 · 配置类写操作已禁用",
+      title: "演示模式",
+      banner: "当前为演示数据，将定时重置，部分操作已受限。",
       back: "返回介绍页",
     },
     userMenu: "用户菜单",

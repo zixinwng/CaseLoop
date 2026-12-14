@@ -95,6 +95,14 @@ describe("canonical Chinese terminology", () => {
     expect(found, JSON.stringify(found, null, 2)).toEqual([]);
   });
 
+  it("keeps the demo banner copy aligned with RulePilot", () => {
+    expect(zhCN.layout.demo).toEqual({
+      title: "演示模式",
+      banner: "当前为演示数据，将定时重置，部分操作已受限。",
+      back: "返回介绍页",
+    });
+  });
+
   it("keeps the canonical glossary", () => {
     const all = collectStrings(zhCN).join("\n");
     for (const term of [

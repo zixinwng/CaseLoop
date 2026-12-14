@@ -33,3 +33,31 @@ describe("application shell contract", () => {
     expect(source).toContain('v-if="canWrite"');
   });
 });
+
+describe("demo banner contract", () => {
+  it("renders the RulePilot banner structure with a labelled action", () => {
+    expect(source).toContain('class="demo-banner__title"');
+    expect(source).toContain('{{ t("layout.demo.title") }}');
+    expect(source).toContain('{{ t("layout.demo.banner") }}');
+    expect(source).toContain('class="demo-banner__action"');
+    expect(source).toContain('<RouterLink class="demo-banner__action" to="/">');
+    expect(source).toContain('{{ t("layout.demo.back") }}');
+  });
+
+  it("uses the accent card styling instead of a warning strip", () => {
+    expect(source).toContain("margin: var(--space-4) var(--page-pad) 0;");
+    expect(source).toContain("padding: 10px 16px;");
+    expect(source).toContain("border: 1px solid var(--accent);");
+    expect(source).toContain("border-radius: var(--radius-md);");
+    expect(source).toContain("background: var(--accent-soft);");
+    expect(source).toContain("font-size: 13px;");
+    expect(source).toContain("flex-wrap: wrap;");
+    expect(source).not.toContain("var(--warning-soft)");
+  });
+
+  it("styles the action as a button, not an underlined text link", () => {
+    expect(source).toContain("margin-left: auto;");
+    expect(source).toContain("text-decoration: none;");
+    expect(source).not.toContain("text-decoration: underline;");
+  });
+});

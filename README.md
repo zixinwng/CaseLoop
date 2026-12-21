@@ -11,8 +11,12 @@ CaseLoop 把散落在 IM 截图、客服工单、QueryJudge 低分、线上异�
 
 CaseLoop 只做「搜索问题治理与根因归因」：**离线相关性评测归 QueryJudge，规则沙箱/回放归 RulePilot，线上 AB 验证归 TrafficLab**。三者通过加密的 `sister_links` 与签名回写协作，不共享数据库主键。
 
+[![CI](https://github.com/zixinwng/CaseLoop/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zixinwng/CaseLoop/actions/workflows/ci.yml)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+
 - 在线演示：<https://caseloop.wangzixin1113.workers.dev>
 - 许可证：AGPL-3.0
+- 贡献指南：[CONTRIBUTING.md](CONTRIBUTING.md) · 安全策略：[SECURITY.md](SECURITY.md) · 行为准则：[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 
 ---
 

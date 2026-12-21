@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全漏洞（私下报告）
+    url: https://github.com/zixinwng/CaseLoop/security/policy
+    about: 请勿在公开 Issue 中披露安全漏洞，先阅读安全策略并按指引私下报告。

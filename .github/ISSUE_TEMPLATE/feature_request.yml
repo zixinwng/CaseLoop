@@ -1,0 +1,45 @@
+name: 功能建议
+description: 提出新的能力或改进建议
+title: "feat: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先搜索现有 Issue；较大的变更建议先说明使用场景与边界，再讨论实现方案。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 背景与问题
+      description: 当前遇到什么场景或痛点，为什么现有能力不够用？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案
+      description: 描述期望的行为、交互或 API 契约。
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备选方案
+      description: 考虑过的替代方案或临时绕过方式。
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及模块
+      options:
+        - core / ingest
+        - clustering / attribution
+        - web 工作台
+        - api-client / CLI / MCP
+        - worker / server runtime
+        - integrations / webhooks
+        - docs / openspec
+        - 其他
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充信息与兼容性影响
+      description: 可附示例、Mock、相关规格文档或对现有部署/数据的影响。

@@ -1,6 +1,25 @@
 {
   "name": "caseloop",
   "version": "0.1.0",
+  "description": "AI 问题簇驱动的搜索 Badcase 治理、根因归因与跨项目闭环平台",
+  "license": "AGPL-3.0-only",
+  "author": "zixinw <wangzixin1113@gmail.com>",
+  "homepage": "https://caseloop.wangzixin1113.workers.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zixinwng/CaseLoop.git"
+  },
+  "bugs": {
+    "url": "https://github.com/zixinwng/CaseLoop/issues"
+  },
+  "keywords": [
+    "search",
+    "badcase",
+    "root-cause-analysis",
+    "clustering",
+    "llm",
+    "monorepo"
+  ],
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.30.3",

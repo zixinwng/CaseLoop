@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { useRoute, useRouter } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 import { useTheme } from "../ui/theme/vue";
 import ThemeToggle from "../ui/theme/ThemeToggle.vue";
 import { ApiError } from "../api/client";
 import { useAuthStore } from "../stores/auth";
 import AppButton from "../ui/AppButton.vue";
+import BrandLockup from "../ui/BrandLockup.vue";
 import UiCard from "../ui/UiCard.vue";
 import UiInput from "../ui/UiInput.vue";
 
@@ -64,43 +65,48 @@ async function submit() {
 <template>
   <main class="auth-page">
     <ThemeToggle class="auth-theme-toggle" :label="themeLabel" />
-    <UiCard class="auth-card" :title="t('page.login.title')">
-      <p class="auth-subtitle">{{ t("page.login.subtitle") }}</p>
-      <form class="auth-form" @submit.prevent="submit">
-        <div class="auth-field">
-          <label for="login-email">{{ t("page.login.email") }}</label>
-          <UiInput
-            id="login-email"
-            v-model="email"
-            type="email"
-            autocomplete="email"
-            :placeholder="t('page.login.emailPlaceholder')"
-            :disabled="submitting"
-          />
-        </div>
-        <div class="auth-field">
-          <label for="login-password">{{ t("page.login.password") }}</label>
-          <UiInput
-            id="login-password"
-            v-model="password"
-            type="password"
-            autocomplete="current-password"
-            :placeholder="t('page.login.passwordPlaceholder')"
-            :disabled="submitting"
-          />
-        </div>
-        <p v-if="errorKey" class="auth-error" role="alert">
-          {{ t(errorKey) }}
-        </p>
-        <AppButton type="submit" :disabled="!canSubmit">
-          {{
-            submitting
-              ? t("page.login.submitting")
-              : t("page.login.submit")
-          }}
-        </AppButton>
-      </form>
-    </UiCard>
+    <div class="auth-shell">
+      <RouterLink class="auth-brand" to="/">
+        <BrandLockup />
+      </RouterLink>
+      <UiCard class="auth-card" :title="t('page.login.title')">
+        <p class="auth-subtitle">{{ t("page.login.subtitle") }}</p>
+        <form class="auth-form" @submit.prevent="submit">
+          <div class="auth-field">
+            <label for="login-email">{{ t("page.login.email") }}</label>
+            <UiInput
+              id="login-email"
+              v-model="email"
+              type="email"
+              autocomplete="email"
+              :placeholder="t('page.login.emailPlaceholder')"
+              :disabled="submitting"
+            />
+          </div>
+          <div class="auth-field">
+            <label for="login-password">{{ t("page.login.password") }}</label>
+            <UiInput
+              id="login-password"
+              v-model="password"
+              type="password"
+              autocomplete="current-password"
+              :placeholder="t('page.login.passwordPlaceholder')"
+              :disabled="submitting"
+            />
+          </div>
+          <p v-if="errorKey" class="auth-error" role="alert">
+            {{ t(errorKey) }}
+          </p>
+          <AppButton type="submit" :disabled="!canSubmit">
+            {{
+              submitting
+                ? t("page.login.submitting")
+                : t("page.login.submit")
+            }}
+          </AppButton>
+        </form>
+      </UiCard>
+    </div>
   </main>
 </template>
 
@@ -112,8 +118,26 @@ async function submit() {
   padding: 2rem 1rem;
 }
 
-.auth-card {
+.auth-shell {
   width: min(420px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.auth-brand {
+  display: inline-flex;
+  color: inherit;
+  text-decoration: none;
+}
+
+.auth-brand :deep(.brand-lockup__logo) {
+  height: 34px;
+}
+
+.auth-card {
+  width: 100%;
 }
 
 .auth-card :deep(.ui-card__header) {

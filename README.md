@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="packages/web/src/assets/brand/logo-dark.svg" />
+    <img src="packages/web/src/assets/brand/logo-light.svg" alt="CaseLoop" width="360" />
+  </picture>
+</p>
+
 # CaseLoop · AI 问题簇驱动的搜索治理与闭环平台
 
 CaseLoop 把散落在 IM 截图、客服工单、QueryJudge 低分、线上异常信号与运营表格里的搜索问题收进同一套结构化治理流，并用去重合并 → 自动聚合 → 根因归因三级流水线把相似 Query 收敛为可归因、可修复、可验证的共性问题簇。

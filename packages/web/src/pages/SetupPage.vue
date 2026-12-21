@@ -7,6 +7,7 @@ import ThemeToggle from "../ui/theme/ThemeToggle.vue";
 import { ApiError } from "../api/client";
 import { useAuthStore } from "../stores/auth";
 import AppButton from "../ui/AppButton.vue";
+import BrandLockup from "../ui/BrandLockup.vue";
 import UiCard from "../ui/UiCard.vue";
 import UiInput from "../ui/UiInput.vue";
 
@@ -64,57 +65,62 @@ async function submit() {
 <template>
   <main class="auth-page">
     <ThemeToggle class="auth-theme-toggle" :label="themeLabel" />
-    <UiCard class="auth-card" :title="t('page.setup.title')">
-      <p class="auth-subtitle">{{ t("page.setup.subtitle") }}</p>
-      <form class="auth-form" @submit.prevent="submit">
-        <div class="auth-field">
-          <label for="setup-name">{{ t("page.setup.name") }}</label>
-          <UiInput
-            id="setup-name"
-            v-model="name"
-            autocomplete="name"
-            :placeholder="t('page.setup.namePlaceholder')"
-            :disabled="submitting"
-          />
-        </div>
-        <div class="auth-field">
-          <label for="setup-email">{{ t("page.setup.email") }}</label>
-          <UiInput
-            id="setup-email"
-            v-model="email"
-            type="email"
-            autocomplete="email"
-            :placeholder="t('page.setup.emailPlaceholder')"
-            :disabled="submitting"
-          />
-        </div>
-        <div class="auth-field">
-          <label for="setup-password">{{ t("page.setup.password") }}</label>
-          <UiInput
-            id="setup-password"
-            v-model="password"
-            type="password"
-            autocomplete="new-password"
-            :placeholder="t('page.setup.passwordPlaceholder')"
-            :disabled="submitting"
-          />
-        </div>
-        <p v-if="errorKey" class="auth-error" role="alert">
-          {{ t(errorKey) }}
+    <div class="auth-shell">
+      <RouterLink class="auth-brand" to="/">
+        <BrandLockup />
+      </RouterLink>
+      <UiCard class="auth-card" :title="t('page.setup.title')">
+        <p class="auth-subtitle">{{ t("page.setup.subtitle") }}</p>
+        <form class="auth-form" @submit.prevent="submit">
+          <div class="auth-field">
+            <label for="setup-name">{{ t("page.setup.name") }}</label>
+            <UiInput
+              id="setup-name"
+              v-model="name"
+              autocomplete="name"
+              :placeholder="t('page.setup.namePlaceholder')"
+              :disabled="submitting"
+            />
+          </div>
+          <div class="auth-field">
+            <label for="setup-email">{{ t("page.setup.email") }}</label>
+            <UiInput
+              id="setup-email"
+              v-model="email"
+              type="email"
+              autocomplete="email"
+              :placeholder="t('page.setup.emailPlaceholder')"
+              :disabled="submitting"
+            />
+          </div>
+          <div class="auth-field">
+            <label for="setup-password">{{ t("page.setup.password") }}</label>
+            <UiInput
+              id="setup-password"
+              v-model="password"
+              type="password"
+              autocomplete="new-password"
+              :placeholder="t('page.setup.passwordPlaceholder')"
+              :disabled="submitting"
+            />
+          </div>
+          <p v-if="errorKey" class="auth-error" role="alert">
+            {{ t(errorKey) }}
+          </p>
+          <AppButton type="submit" :disabled="!canSubmit">
+            {{
+              submitting
+                ? t("page.setup.submitting")
+                : t("page.setup.submit")
+            }}
+          </AppButton>
+        </form>
+        <p class="auth-footer">
+          {{ t("page.setup.haveAccount") }}
+          <RouterLink to="/login">{{ t("page.setup.loginLink") }}</RouterLink>
         </p>
-        <AppButton type="submit" :disabled="!canSubmit">
-          {{
-            submitting
-              ? t("page.setup.submitting")
-              : t("page.setup.submit")
-          }}
-        </AppButton>
-      </form>
-      <p class="auth-footer">
-        {{ t("page.setup.haveAccount") }}
-        <RouterLink to="/login">{{ t("page.setup.loginLink") }}</RouterLink>
-      </p>
-    </UiCard>
+      </UiCard>
+    </div>
   </main>
 </template>
 
@@ -126,8 +132,26 @@ async function submit() {
   padding: 2rem 1rem;
 }
 
-.auth-card {
+.auth-shell {
   width: min(420px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.auth-brand {
+  display: inline-flex;
+  color: inherit;
+  text-decoration: none;
+}
+
+.auth-brand :deep(.brand-lockup__logo) {
+  height: 34px;
+}
+
+.auth-card {
+  width: 100%;
 }
 
 .auth-card :deep(.ui-card__header) {

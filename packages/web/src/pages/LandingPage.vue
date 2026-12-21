@@ -329,10 +329,8 @@ onMounted(async () => {
 }
 
 .wordmark {
-  color: var(--text);
-  font-size: 1.05rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  display: inline-flex;
+  align-items: center;
   text-decoration: none;
 }
 

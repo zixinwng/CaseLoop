@@ -1,19 +1,24 @@
 <script setup lang="ts">
+import { computed } from "vue";
+import logoDark from "../assets/brand/logo-dark.svg";
+import logoLight from "../assets/brand/logo-light.svg";
+import logoMark from "../assets/brand/logo-mark.svg";
+import { useTheme } from "./theme/vue";
+
 withDefaults(defineProps<{ compact?: boolean }>(), { compact: false });
+
+const { isDark } = useTheme();
+const logoSrc = computed(() => (isDark.value ? logoDark : logoLight));
 </script>
 
 <template>
   <span class="brand-lockup" :class="{ 'brand-lockup--compact': compact }">
-    <svg
-      class="brand-lockup__mark"
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-    >
-      <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" stroke="currentColor" stroke-width="1.6" />
-      <path d="M8 12.2 11 15l5-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-    </svg>
-    <span v-if="!compact" class="brand-lockup__word">CaseLoop</span>
+    <img
+      class="brand-lockup__logo"
+      :src="compact ? logoMark : logoSrc"
+      alt="CaseLoop"
+      draggable="false"
+    />
   </span>
 </template>
 
@@ -21,21 +26,23 @@ withDefaults(defineProps<{ compact?: boolean }>(), { compact: false });
 .brand-lockup {
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
   color: var(--text);
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
 }
 
-.brand-lockup__mark {
+.brand-lockup__logo {
+  display: block;
+  height: 26px;
+  width: auto;
+}
+
+.brand-lockup--compact .brand-lockup__logo {
   width: 24px;
   height: 24px;
-  color: var(--accent);
 }
 
-.brand-lockup--compact .brand-lockup__mark {
-  width: 22px;
-  height: 22px;
+@media (max-width: 639px) {
+  .brand-lockup__logo {
+    height: 22px;
+  }
 }
 </style>

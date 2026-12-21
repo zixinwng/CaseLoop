@@ -34,7 +34,7 @@ describe("shared shell integration", () => {
     expect(source).toContain("badge");
   });
 
-  it("fills the brand, header-actions and header-user slots", () => {
+  it("fills brand, header actions and the sidebar account footer", () => {
     expect(source).toContain('<template #brand>');
     expect(source).toContain("<RouterLink");
     expect(source).toContain('to="/dashboard"');
@@ -42,9 +42,21 @@ describe("shared shell integration", () => {
     expect(source).toContain('<template #header-actions>');
     expect(source).toContain("ThemeToggle");
     expect(source).toContain("layout.tokens");
-    expect(source).toContain('<template #header-user>');
-    expect(source).toContain('class="user-menu"');
+    expect(source).toContain('<template #sidebar-footer>');
+    expect(source).toContain("<AccountMenu");
+    expect(source).toContain('<template #drawer-footer>');
     expect(source).toContain("layout.logout");
+    expect(source).not.toContain('<template #header-user>');
+  });
+
+  it("exposes Shell 2.0 commands, keyboard shortcut and account menu actions", () => {
+    expect(source).toContain("<CommandPalette");
+    expect(source).toContain("command-palette-trigger");
+    expect(source).toContain("event.key.toLowerCase() === \"k\"");
+    expect(source).toContain("layout.commandNav");
+    expect(source).toContain("layout.commandActions");
+    expect(source).toContain("layout.helpFeedback");
+    expect(source).toContain("onUserCommand");
   });
 
   it("hides write entry points from viewers", () => {

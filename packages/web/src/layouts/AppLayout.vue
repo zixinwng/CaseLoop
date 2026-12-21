@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import { useTheme } from "../ui/theme/vue";
@@ -7,8 +7,15 @@ import ThemeToggle from "../ui/theme/ThemeToggle.vue";
 import { useAuthStore, type Role } from "../stores/auth";
 import { useDemoStore } from "../stores/demo";
 import { getDashboardSummary } from "../api/governance";
+import { GITHUB_URL } from "../demo";
+import AccountMenu, {
+  type AccountMenuAction,
+} from "../ui/AccountMenu.vue";
 import AppButton from "../ui/AppButton.vue";
 import BrandLockup from "../ui/BrandLockup.vue";
+import CommandPalette, {
+  type CommandItem,
+} from "../ui/CommandPalette.vue";
 import UiBadge from "../ui/UiBadge.vue";
 import UiCard from "../ui/UiCard.vue";
 import { AppShell } from "../ui-kit";
@@ -114,17 +121,30 @@ const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
 const demoStore = useDemoStore();
-const { isDark } = useTheme();
+const { isDark, toggleTheme } = useTheme();
 const themeLabel = computed(() =>
   isDark.value ? t("theme.toLight") : t("theme.toDark"),
 );
 
 const pendingAttribution = ref(0);
+const paletteOpen = ref(false);
 
 onMounted(() => {
   void demoStore.load();
   void loadPending();
+  document.addEventListener("keydown", onDocumentKeydown);
 });
+
+onBeforeUnmount(() => {
+  document.removeEventListener("keydown", onDocumentKeydown);
+});
+
+function onDocumentKeydown(event: KeyboardEvent): void {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    paletteOpen.value = !paletteOpen.value;
+  }
+}
 
 async function loadPending() {
   try {
@@ -160,9 +180,90 @@ const canWrite = computed(
   () => auth.role === "tenant_admin" || auth.role === "member",
 );
 
+const canTokens = computed(
+  () => auth.role === "tenant_admin" || auth.role === "member",
+);
+
+const userInitial = computed(
+  () => auth.user?.name?.trim().charAt(0).toUpperCase() ?? "",
+);
+
+const commands = computed<CommandItem[]>(() => {
+  const items: CommandItem[] = [];
+  for (const section of navSections.value) {
+    for (const item of section.items) {
+      items.push({
+        id: `nav-${item.id}`,
+        group: t("layout.commandNav"),
+        label: item.label,
+        hint: section.label,
+        run: () => void router.push(item.to),
+      });
+    }
+  }
+  if (canWrite.value) {
+    items.push({
+      id: "action-report",
+      group: t("layout.commandActions"),
+      label: t("layout.actions.report"),
+      hint: "R",
+      run: () => void router.push("/report"),
+    });
+  }
+  items.push({
+    id: "action-theme",
+    group: t("layout.commandActions"),
+    label: isDark.value ? t("theme.toLight") : t("theme.toDark"),
+    run: toggleTheme,
+  });
+  if (canTokens.value) {
+    items.push({
+      id: "action-tokens",
+      group: t("layout.commandActions"),
+      label: t("layout.nav.tokens"),
+      run: () => void router.push("/admin/tokens"),
+    });
+  }
+  items.push({
+    id: "action-help",
+    group: t("layout.commandActions"),
+    label: t("layout.helpFeedback"),
+    run: () => window.open(GITHUB_URL, "_blank", "noopener,noreferrer"),
+  });
+  return items;
+});
+
+const accountActions = computed<AccountMenuAction[]>(() => {
+  const items: AccountMenuAction[] = [];
+  if (canTokens.value) {
+    items.push({ command: "tokens", label: t("layout.nav.tokens") });
+  }
+  items.push({ command: "help", label: t("layout.helpFeedback") });
+  items.push({
+    command: "logout",
+    label: t("layout.logout"),
+    divided: true,
+  });
+  return items;
+});
+
 async function logout() {
   await auth.logout();
   await router.push("/login");
+}
+
+function onUserCommand(command: string) {
+  if (command === "tokens") {
+    void router.push("/admin/tokens");
+    return;
+  }
+  if (command === "help") {
+    window.open(GITHUB_URL, "_blank", "noopener,noreferrer");
+    return;
+  }
+  if (command === "logout") {
+    void logout();
+  }
 }
 </script>
 
@@ -184,6 +285,20 @@ async function logout() {
     </template>
 
     <template #header-actions>
+      <button
+        type="button"
+        class="command-trigger"
+        :aria-label="t('layout.commandTriggerLabel')"
+        data-test="command-palette-trigger"
+        @click="paletteOpen = true"
+      >
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.75" stroke="currentColor" stroke-width="1.4" />
+          <path d="m10.6 10.6 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+        </svg>
+        <span class="command-trigger__label">{{ t("layout.commandTrigger") }}</span>
+        <kbd class="command-trigger__key">⌘K</kbd>
+      </button>
       <AppButton
         v-if="canWrite"
         variant="primary"
@@ -194,7 +309,7 @@ async function logout() {
       </AppButton>
       <ThemeToggle :label="themeLabel" />
       <RouterLink
-        v-if="auth.role === 'tenant_admin' || auth.role === 'member'"
+        v-if="canTokens"
         class="app-header__token"
         to="/admin/tokens"
       >
@@ -202,16 +317,28 @@ async function logout() {
       </RouterLink>
     </template>
 
-    <template #header-user>
-      <div class="user-menu" role="group" :aria-label="t('layout.userMenu')">
-        <div class="user-menu__identity">
-          <span class="user-menu__name">{{ auth.user?.name }}</span>
-          <span class="user-menu__tenant">{{ auth.tenant?.name }}</span>
+    <template #sidebar-footer>
+      <AccountMenu
+        :name="auth.user?.name ?? ''"
+        :email="auth.user?.email ?? ''"
+        :avatar="userInitial || 'C'"
+        :aria-label="`${t('layout.accountMenu')}: ${auth.user?.name ?? ''}`"
+        :trigger-label="t('layout.accountMenu')"
+        :actions="accountActions"
+        @select="onUserCommand"
+      />
+    </template>
+
+    <template #drawer-footer>
+      <div class="nav-drawer-foot">
+        <div class="nav-drawer-user">
+          <span class="nav-drawer-user__name">{{ auth.user?.name }}</span>
+          <span class="nav-drawer-user__email">{{ auth.user?.email }}</span>
+          <UiBadge v-if="auth.role" tone="accent">
+            {{ t(`layout.roles.${auth.role}`) }}
+          </UiBadge>
         </div>
-        <UiBadge v-if="auth.role" tone="accent">
-          {{ t(`layout.roles.${auth.role}`) }}
-        </UiBadge>
-        <AppButton variant="ghost" size="sm" @click="logout">
+        <AppButton variant="secondary" size="sm" @click="logout">
           {{ t("layout.logout") }}
         </AppButton>
       </div>
@@ -227,6 +354,17 @@ async function logout() {
       </UiCard>
     </router-view>
   </AppShell>
+
+  <CommandPalette
+    :open="paletteOpen"
+    :items="commands"
+    :title="t('layout.commandPaletteTitle')"
+    :search-placeholder="t('layout.commandSearchPlaceholder')"
+    :empty-text="t('layout.commandEmpty')"
+    :hint-navigate="t('layout.commandHintNavigate')"
+    :hint-close="t('layout.commandHintClose')"
+    @close="paletteOpen = false"
+  />
 </template>
 
 <style scoped>
@@ -237,7 +375,7 @@ async function logout() {
 
 .app-header__token {
   color: var(--text-muted);
-  font-size: 0.82rem;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -245,26 +383,87 @@ async function logout() {
   color: var(--accent);
 }
 
-.user-menu {
-  display: flex;
+.command-trigger {
+  display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 7px;
+  width: 216px;
+  height: 34px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--text-faint);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--motion),
+    background var(--motion),
+    color var(--motion);
 }
 
-.user-menu__identity {
+.command-trigger:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.command-trigger:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.command-trigger__label {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-trigger__key {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.sl-shell :deep(.sl-aside__footer) {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: var(--space-4);
+  padding: var(--space-3) 2px 2px;
+  background: var(--surface);
+}
+
+.nav-drawer-foot {
   display: grid;
-  line-height: 1.2;
-  text-align: right;
+  gap: var(--space-3);
 }
 
-.user-menu__name {
-  font-size: 0.84rem;
+.nav-drawer-user {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.nav-drawer-user__name {
+  font-size: 13px;
   font-weight: 600;
 }
 
-.user-menu__tenant {
+.nav-drawer-user__email {
+  overflow: hidden;
   color: var(--text-muted);
-  font-size: 0.72rem;
+  font-size: 12px;
+  text-overflow: ellipsis;
 }
 
 .home-welcome {
@@ -280,15 +479,25 @@ async function logout() {
 }
 
 @media (max-width: 959px) {
-  .app-header__token,
-  .user-menu__identity {
+  .app-header__token {
+    display: none;
+  }
+
+  .command-trigger {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .command-trigger__label,
+  .command-trigger__key {
     display: none;
   }
 }
 
 @media (max-width: 639px) {
-  .user-menu {
-    gap: 0.4rem;
+  .command-trigger {
+    display: none;
   }
 }
 </style>

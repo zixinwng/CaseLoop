@@ -1035,7 +1035,7 @@ onMounted(() => {
   min-height: 2.25rem;
   padding: 0 0.85rem;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--surface-hover);
   color: var(--fg-muted);
   font: inherit;
@@ -1104,7 +1104,7 @@ onMounted(() => {
   display: grid;
   place-items: center;
   padding: 1rem;
-  background: rgb(0 0 0 / 60%);
+  background: var(--overlay);
 }
 
 .modal {
@@ -1115,7 +1115,7 @@ onMounted(() => {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
+  box-shadow: var(--shadow-popover);
 }
 
 .modal__header,
@@ -1164,7 +1164,7 @@ onMounted(() => {
   z-index: 50;
   display: flex;
   justify-content: flex-end;
-  background: rgb(0 0 0 / 45%);
+  background: var(--overlay);
 }
 
 .drawer {
@@ -1175,7 +1175,7 @@ onMounted(() => {
   padding: 1.25rem;
   border-left: 1px solid var(--border);
   background: var(--surface);
-  box-shadow: -18px 0 50px rgb(0 0 0 / 35%);
+  box-shadow: var(--shadow-popover);
 }
 
 .drawer__body {

@@ -242,7 +242,7 @@ Worker 只保留快照保留与 Demo reset 两类 cron，不再有巡检 dispatc
 | `/admin/integrations` | QueryJudge / RulePilot / TrafficLab 链接与入池令牌；`has_token` 脱敏；旧 `/admin/qj-integration` 重定向 |
 | `/admin/llm-providers` | 用途仅 `attribution / embedding / clustering` |
 
-壳层与 QueryJudge 对齐：56px 顶栏（`BrandLockup` + 主操作 + 主题切换 + 令牌入口 + 用户菜单）、220px 分组侧栏（运行 / 资产 / AI / 设置，`inset 2px` 激活线）与移动端抽屉。共享原语为 `PageHeader`、`FilterBar`、`DataTable`、`AppButton`、`EmptyState`、`ErrorState`、`AppSkeleton`。
+壳层与 `../QueryJudge/DESIGN.md` 对齐：56px 顶栏（`BrandLockup` + 命令面板入口 + 主操作 + 主题切换 + 令牌入口）、220px 分组侧栏（运行 / 资产 / AI / 设置，2px accent 激活条）与底部账号菜单 / 移动端抽屉；支持 `⌘K` / `Ctrl+K` 命令面板。Landing 使用 1120px framed hero、72px 区块间距、40px CTA，无毛玻璃与卡片投影。共享原语为 `PageHeader`、`FilterBar`、`DataTable`、`AppButton`、`CommandPalette`、`AccountMenu`、`EmptyState`、`ErrorState`、`AppSkeleton`；`designSystemContract.test.ts` 守护令牌与样式规范。
 
 只读成员（viewer）可查看所有治理页面，但所有写操作入口隐藏。
 

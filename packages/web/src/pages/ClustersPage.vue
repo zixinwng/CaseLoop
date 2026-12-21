@@ -472,7 +472,6 @@ onMounted(() => {
 .segmented__item--active {
   background: var(--surface);
   color: var(--accent-on-tint);
-  box-shadow: var(--shadow-sm);
 }
 
 .clusters__select,
@@ -578,9 +577,9 @@ onMounted(() => {
   width: min(520px, 100%);
   padding: 1.2rem;
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--surface);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-popover);
 }
 
 .dialog__title {

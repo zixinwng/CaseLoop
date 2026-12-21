@@ -15,7 +15,7 @@
   - `packages/worker`：Cloudflare Workers + D1 + Queue 宿主（`case-enrich` / `case-ingest` / `case-attribution`）
   - `packages/server`：Node.js + better-sqlite3 本地/自托管宿主
   - `packages/web`：Vue 3 前端工作台（`/dashboard`、`/cases`、`/cases/:id`、`/clusters`、`/clusters/:id`、`/report`、`/admin/integrations`、`/admin/llm-providers` 等；旧 `/admin/qj-integration` 重定向到 `/admin/integrations`）
-  - `packages/web/src/ui`：QJ 对齐令牌（4/6/8px 圆角、青蓝 `#0E7490`/`#22D3EE`、冷灰画布）与共享原语 `PageHeader` / `FilterBar` / `DataTable` / `AppButton` / `EmptyState` / `ErrorState` / `AppSkeleton` / `BrandLockup`；旧 `UiButton` / `UiTable` 已删除
+  - `packages/web/src/ui`：对齐 `../QueryJudge/DESIGN.md` 的令牌（4/6/8px 圆角、青蓝 `#0E7490`/`#22D3EE`、冷灰画布、语义状态/等级色）与共享原语 `PageHeader` / `FilterBar` / `DataTable` / `AppButton` / `CommandPalette` / `AccountMenu` / `EmptyState` / `ErrorState` / `AppSkeleton` / `BrandLockup`；旧 `UiButton` / `UiTable` 已删除
   - `packages/web/src/ui-kit`：由 `../_shared/ui-kit/` 同步生成（`AppShell` / `DemoStatusChip` / 共享原语与 `tokens.css`、`shell.css`）。**严禁直接编辑该目录**；修改需回到 `_shared/ui-kit/` 后运行 `node ../_shared/sync-ui-kit.mjs --target <worktree-root>`，品牌色只在 `packages/web/src/ui/tokens.css` 覆盖
   - `packages/web/src/utils/ui.ts`：表格状态机（加载/错误/空/行互斥）、移动断点与分页纯函数
   - `packages/web/src/utils`：工作台纯函数（簇排序/筛选/合并选择、Case 更新与导入校验、治理指标映射），组件测试以这些模块为主
@@ -38,7 +38,7 @@
 - **AI 问题簇工作台**（Batch 5 起）：
   - 信息架构以 AI 问题簇为主：侧栏 运行（总览 / AI 问题簇 / 明细问题）、资产、AI、设置；`/clusters` 默认「待确认归因」，支持 `attention` 参数与建议合并列
   - `/dashboard` 先展示三个注意力队列、待确认归因与建议合并对；`/clusters/:id` 支持确认/驳回/重跑 AI/推送 RulePilot 与 handoff 状态；`/cases/:id` 支持运行 AI 归因、历史对比与快照 diff
-  - 文案统一收口在 `packages/web/src/locales/zh-CN.ts`，`terminology.test.ts` 守护禁用词；`tokens.test.ts` 守护 QJ 令牌与 WCAG AA 对比度
+  - 文案统一收口在 `packages/web/src/locales/zh-CN.ts`，`terminology.test.ts` 守护禁用词；`tokens.test.ts` 守护 QJ 令牌与 WCAG AA 对比度；`designSystemContract.test.ts` 守护原色/渐变/玻璃/圆角/字重/焦点等样式契约；`landing.test.ts` 校验 Landing 所有内联 i18n Key
 
 - **Web 工作台数据流**（Batch 4 起）：
   - 簇 / 治理总览 / CSV 导入走 REST：`/api/clusters`、`/api/clusters/:id`、`/api/dashboard`、`/api/cases/import`（Vite 只代理 `/api`，不要在 web 内写死 `/v1`）

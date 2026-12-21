@@ -54,15 +54,21 @@ function contrast(a: string, b: string): number {
 }
 
 describe("workbench tokens", () => {
-  it("uses the QueryJudge teal theme and 4/6/8 radii", () => {
+  it("uses the teal theme, 4/6/8 radii and QueryJudge DESIGN.md status tokens", () => {
     expect(token(light, "bg")).toBe("#F7F8FA");
     expect(token(dark, "bg")).toBe("#0B0D11");
     expect(token(light, "accent")).toBe("#0E7490");
     expect(token(dark, "accent")).toBe("#22D3EE");
+    expect(token(light, "warning")).toBe("#EA580C");
+    expect(token(light, "danger")).toBe("#DC2626");
+    expect(token(dark, "success")).toBe("#34D399");
+    expect(token(light, "grade-2")).toBe("#0369A1");
+    expect(token(dark, "grade-3")).toBe("#34D399");
     expect(token(light, "radius-xs")).toBe("4px");
     expect(token(light, "radius-sm")).toBe("6px");
-    expect(token(light, "radius-md")).toBe("8px");
+    expect(token(light, "radius-md")).toBe("6px");
     expect(token(light, "radius")).toBe("6px");
+    expect(token(light, "radius-lg")).toBe("8px");
     expect(token(light, "radius-full")).toBe("9999px");
     expect(token(light, "shell-header")).toBe("56px");
     expect(token(light, "shell-header-phone")).toBe("48px");

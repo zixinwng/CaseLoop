@@ -443,7 +443,6 @@ onMounted(load);
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
-  box-shadow: var(--shadow-card);
 }
 
 .attention-card:hover {

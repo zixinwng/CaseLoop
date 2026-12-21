@@ -8,8 +8,8 @@ const read = (path: string) =>
 describe("CaseLoop brand assets", () => {
   it("ships light, dark and mark logo variants without baked backgrounds", () => {
     for (const [file, colors] of [
-      ["src/assets/brand/logo-light.svg", ["#042974", "#0068FE"]],
-      ["src/assets/brand/logo-dark.svg", ["#FAFBFD", "#5BA3FE"]],
+      ["src/assets/brand/logo-light.svg", ["#0F172A", "#0E7490"]],
+      ["src/assets/brand/logo-dark.svg", ["#F8FAFC", "#22D3EE"]],
     ] as const) {
       expect(existsSync(resolve(process.cwd(), file))).toBe(true);
       const svg = read(file);
@@ -19,7 +19,7 @@ describe("CaseLoop brand assets", () => {
       for (const color of colors) expect(svg).toContain(color);
     }
     const mark = read("src/assets/brand/logo-mark.svg");
-    expect(mark).toContain("#0068FE");
+    expect(mark).toContain("#0E7490");
     expect(mark).toContain("#FFFFFF");
   });
 
@@ -36,7 +36,7 @@ describe("CaseLoop brand assets", () => {
     const favicon = read("public/favicon.svg");
     expect(favicon).toContain('aria-label="CaseLoop"');
     expect(favicon).toMatch(/viewBox="0 0 32 32"/);
-    expect(favicon).toContain("#0068FE");
+    expect(favicon).toContain("#0E7490");
   });
 
   it("shows the brand on auth screens", () => {

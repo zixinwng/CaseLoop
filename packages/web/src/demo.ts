@@ -6,7 +6,7 @@
 export const DEMO_ADMIN_EMAIL = "demo-admin@caseloop.dev";
 export const DEMO_MEMBER_EMAIL = "demo-member@caseloop.dev";
 export const DEMO_PASSWORD = "demo2026";
-export const GITHUB_URL = "https://github.com/zecynx/CaseLoop";
+export const GITHUB_URL = "https://github.com/zixinwng/CaseLoop";
 
 export type DemoRole = "admin" | "member";
 

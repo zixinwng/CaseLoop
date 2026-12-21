@@ -619,7 +619,7 @@ onMounted(loadProviders);
   display: grid;
   place-items: center;
   padding: 1rem;
-  background: rgb(0 0 0 / 60%);
+  background: var(--overlay);
 }
 
 .modal {
@@ -630,7 +630,7 @@ onMounted(loadProviders);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
-  box-shadow: 0 18px 50px rgb(0 0 0 / 45%);
+  box-shadow: var(--shadow-popover);
 }
 
 .modal__header {

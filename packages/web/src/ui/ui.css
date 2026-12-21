@@ -191,7 +191,7 @@ body,
   gap: 0.25rem;
   padding: 0.15rem 0.5rem;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--surface-hover);
   color: var(--fg);
   font-size: 0.75rem;
@@ -221,4 +221,46 @@ body,
   border-color: var(--danger-soft);
   background: var(--danger-soft);
   color: var(--danger-on-tint);
+}
+
+/* QueryJudge DESIGN.md convergence applied to shared shell primitives. */
+.sl-page-header {
+  padding-bottom: var(--space-3);
+}
+
+.sl-page-header__title {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+
+.sl-nav {
+  gap: 18px;
+}
+
+.sl-nav__heading {
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.sl-nav__link {
+  min-height: 32px;
+  font-size: 13px;
+}
+
+.sl-nav__link.is-active {
+  position: relative;
+  box-shadow: none;
+}
+
+.sl-nav__link.is-active::before {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 0;
+  width: 2px;
+  background: var(--accent);
+  content: "";
 }

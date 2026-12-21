@@ -13,7 +13,7 @@ cd "$ROOT"
 D1_BINDING="${D1_BINDING:-DB}"
 
 echo "==> Applying D1 migrations (remote binding: ${D1_BINDING})"
-pnpm --filter worker exec wrangler d1 migrations apply "$D1_BINDING" --remote
+node packages/worker/scripts/migrate-d1.mjs --binding "$D1_BINDING"
 
 echo "==> Building web assets"
 pnpm --filter web build

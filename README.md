@@ -357,7 +357,7 @@ pnpm build:web
 openspec validate ux-ai-autopilot --strict
 ```
 
-迁移链：`0008a_governance_cleanup.sql` → `node packages/core/scripts/backfill-query-hash.mjs --db <sqlite>` → `0008b_governance_constraints.sql`；AI 恢复与 handoff 迁移为 `0010_cold_guardian.sql`（`problem_clusters` 新列 + `cluster_handoffs`）。旧巡检/回归数据在删除前可用 `export-legacy-governance.mjs` 导出。
+迁移链：`0008a_governance_cleanup.sql` → `node packages/core/scripts/backfill-query-hash.mjs --db <sqlite>` → `0008b_governance_constraints.sql`；AI 恢复与 handoff 迁移为 `0010_cold_guardian.sql`（`problem_clusters` 新列 + `cluster_handoffs`）。旧巡检/回归数据在删除前可用 `export-legacy-governance.mjs` 导出。`deploy.sh` / `deploy-demo.sh` 通过 `packages/worker/scripts/migrate-d1.mjs` 在远程 D1 上自动执行 0008a → 回填 → 0008b 三阶段。
 
 ## 14. Demo 体验
 

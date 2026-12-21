@@ -13,7 +13,7 @@ D1_BINDING="${D1_BINDING:-DB}"
 BASE_URL="${DEMO_BASE_URL:-https://caseloop.wangzixin1113.workers.dev}"
 
 echo "==> Applying D1 migrations (demo)"
-pnpm --filter worker exec wrangler d1 migrations apply "$D1_BINDING" --remote --env demo
+node packages/worker/scripts/migrate-d1.mjs --binding "$D1_BINDING" --env demo
 
 echo "==> Building web assets"
 pnpm --filter web build

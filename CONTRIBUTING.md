@@ -1,6 +1,6 @@
 # Contributing
 
-感谢参与 CaseLoop！本文档说明开发环境、验证命令与协作规范。功能与架构细节以 [README.md](README.md) 和 `openspec/specs/` 为准。
+感谢参与 CaseLoop！本文档说明开发环境、验证命令与协作规范。产品介绍见 [README.md](README.md)，部署与架构细节见 [docs/](docs/)，功能规格以 `openspec/specs/` 为准。
 
 ## 开始之前
 
@@ -19,7 +19,7 @@ pnpm install
 pnpm --filter @caseloop/server dev   # http://localhost:3000
 ```
 
-Worker 本地开发、Docker 与部署方式见 [README.md](README.md) 的「快速开始」与「Cloudflare Worker（可选）」。演示模式相关的 `DEMO_RESET_TOKEN`、`CREDENTIAL_KEY` 等变量只在本地或官方 Demo 配置，禁止提交 `.dev.vars` 或任何真实凭据。
+Worker 本地开发、Docker 与部署方式见 [部署与运行指南](docs/quickstart.md)；架构、队列与已知限制见 [架构与实现说明](docs/architecture.md)。演示模式相关的 `DEMO_RESET_TOKEN`、`CREDENTIAL_KEY` 等变量只在本地或官方 Demo 配置，禁止提交 `.dev.vars` 或任何真实凭据。
 
 ## 包结构
 
